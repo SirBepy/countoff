@@ -1,0 +1,152 @@
+/* A device whose copy of a project is newer but poorer than the cloud's must not overwrite
+   the cloud on sign-in. The 2026-09-30 shape: the cloud held 12 people, 67 movements,
+   12 clips and 4 takes, a long-idle browser tab held none of them under a later updatedAt,
+   and onSignedIn's push replaced the cloud copy with the empty one.
+
+   Runs against the Firebase emulator, same setup as collab-probe.cjs:
+     firebase emulators:start --only auth,firestore,storage
+     npm run dev -- --port 42210
+
+   node verify/stale-device-probe.cjs [port]
+*/
+const crypto = require('crypto')
+const { withBrowser, desktopContext, seedProject, silentWav, createChecklist } = require('./harness.cjs')
+
+const PORT = process.argv[2] || 42210
+const URL = `http://localhost:${PORT}/?emulator=1`
+const FIRESTORE = 'http://127.0.0.1:8080/v1/projects/generic-sirbepy-project/databases/(default)/documents'
+const SIGN_IN_ARG = process.env.COUNTOFF_PROBE_SIGN_IN || 'changeme'
+// Per-run namespace, for the reason collab-probe.cjs gives: the emulator is shared by every
+// run against it, and reused ids let one run's leftovers corrupt the next one's assertions.
+const RUN_ID = crypto.randomUUID().replace(/-/g, '').slice(0, 10)
+const OWNER = { email: `stale-${RUN_ID}@countoff.test`, pass: SIGN_IN_ARG }
+
+const T0 = Date.now() - 60_000
+const segment = { id: 's1', name: 'Song 1', start: 0, bpm: 120, anchor: 0, transitionIn: 0, countsPerRow: 8, lyrics: [], fit: { offset: 0, scale: 1 } }
+const person = (id, name, colour) => ({ id, name, initials: name.slice(0, 2).toUpperCase(), colour })
+
+const RICH = {
+  id: `stale-device-probe-${RUN_ID}`,
+  name: 'Stale device probe',
+  audioName: 'probe.wav',
+  duration: 12,
+  segments: [segment],
+  blocks: [{ id: 'b1', segmentId: 's1', moveId: 'step-touch', startBeat: 0, beats: 2 }],
+  moves: [{ id: 'step-touch', name: 'Step touch', beats: 2, energy: 1 }],
+  markers: [],
+  people: [person('ana', 'Ana', '#e66'), person('ben', 'Ben', '#6ae')],
+  movements: [{ id: 'mv1', personId: 'ana', segmentId: 's1', beat: 4, travel: 2, to: { col: 2, row: 2 } }],
+  takes: [],
+  clips: [],
+  updatedAt: T0,
+}
+// Touched later, so it wins on updatedAt, but it never had the cast.
+const POOR = { ...RICH, people: [], movements: [], updatedAt: T0 + 30_000 }
+// Touched later AND holds everything the cloud has plus one more dancer: an ordinary push.
+const RICHER = { ...RICH, people: [...RICH.people, person('cid', 'Cid', '#6c6')], updatedAt: T0 + 45_000 }
+
+const admin = async (docPath) => {
+  const res = await fetch(`${FIRESTORE}/${docPath}`, { headers: { Authorization: 'Bearer owner' } })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`admin read ${docPath}: HTTP ${res.status}`)
+  return (await res.json()).fields ?? null
+}
+
+/** Names of the people in the cloud copy, read straight off the Firestore REST shape. */
+async function cloudPeople() {
+  const doc = await admin(`projects/${RICH.id}/content/project`)
+  const values = doc?.data?.mapValue?.fields?.people?.arrayValue?.values
+  if (!doc) return null
+  return (values ?? []).map((v) => v.mapValue.fields.name.stringValue).sort()
+}
+
+async function dropProject() {
+  const drop = (relative) => fetch(`${FIRESTORE}/${relative}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })
+  for (const child of ['content', 'members']) {
+    const res = await fetch(`${FIRESTORE}/projects/${RICH.id}/${child}?pageSize=50`, { headers: { Authorization: 'Bearer owner' } })
+    const docs = res.ok ? ((await res.json()).documents ?? []) : []
+    for (const d of docs) await drop(d.name.split('/documents/')[1])
+  }
+  await drop(`projects/${RICH.id}`)
+}
+
+async function waitFor(what, probe, timeout = 40000) {
+  const until = Date.now() + timeout
+  for (;;) {
+    const value = await probe()
+    if (value) return value
+    if (Date.now() > until) throw new Error(`timed out waiting for ${what}`)
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
+
+async function device(browser, project) {
+  const context = await browser.newContext(desktopContext())
+  const page = await context.newPage()
+  page.on('pageerror', (e) => console.log('  [pageerror]', e.message))
+  await seedProject(page, URL, { project, audioBytes: silentWav(12) })
+  await page.waitForSelector('.counts, .setup-flow, .setup', { timeout: 25000 })
+  return page
+}
+
+const signIn = (page) => page.evaluate((w) => window.__testSignIn(w.email, w.pass), OWNER)
+
+/** An ordinary edit on the open project, through the store module the app itself loaded,
+ *  so the debounced push path runs exactly as it would after a real gesture. */
+const touch = (page) =>
+  page.evaluate(async () => {
+    const store = await import('/src/lib/store.ts')
+    const project = store.getState().project
+    store.set({ project: { ...project, name: `${project.name} (touched)`, updatedAt: Date.now() } })
+  })
+
+// The push debounce in syncEngine.ts is 8s; this outlasts it with room for the round trip.
+const PAST_DEBOUNCE = 12_000
+
+async function run(browser) {
+  const { check, report } = createChecklist()
+  try {
+    const a = await device(browser, RICH)
+    await signIn(a)
+    const first = await waitFor('the rich copy in the cloud', async () => {
+      const names = await cloudPeople()
+      return names && names.length === 2 ? names : null
+    })
+    check('the first device puts its two dancers in the cloud', first.join(',') === 'Ana,Ben', first)
+    await a.context().close()
+
+    const b = await device(browser, POOR)
+    const toast = b.waitForFunction(() => document.body.textContent.includes('missing work the cloud has'), null, { timeout: 30000 })
+    await signIn(b)
+    const warned = await toast.then(() => true).catch(() => false)
+    check('signing in a newer but poorer device says it is holding back', warned)
+    await b.waitForTimeout(PAST_DEBOUNCE)
+    const afterSignIn = await cloudPeople()
+    check('the cloud still has both dancers after that sign-in', afterSignIn.join(',') === 'Ana,Ben', afterSignIn)
+
+    await touch(b)
+    await b.waitForTimeout(PAST_DEBOUNCE)
+    const afterEdit = await cloudPeople()
+    check('an edit on that device afterwards does not push the poorer copy either', afterEdit.join(',') === 'Ana,Ben', afterEdit)
+    await b.context().close()
+
+    const c = await device(browser, RICHER)
+    await signIn(c)
+    const grown = await waitFor('the richer copy to land', async () => {
+      const names = await cloudPeople()
+      return names && names.length === 3 ? names : null
+    }).catch(() => null)
+    check('a newer copy that only adds work still pushes on sign-in', !!grown && grown.join(',') === 'Ana,Ben,Cid', grown)
+    await c.context().close()
+  } catch (e) {
+    check('the probe ran to the end', false, e.message)
+  } finally {
+    await dropProject().catch(() => {})
+  }
+  return report()
+}
+
+withBrowser((browser) => run(browser)).catch((e) => {
+  console.error(e.message)
+  process.exitCode = 1
+})

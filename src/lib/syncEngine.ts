@@ -15,6 +15,7 @@ import {
   type Role,
 } from './collab'
 import { getActiveProjectId, listProjects, loadProjectById, migrateProject, saveProject, saveProjectRecord } from './db'
+import { droppedWork } from './droppedWork'
 import { getCurrentUser, subscribeAuth } from './firebase'
 import { mirrorShare } from './share'
 import { backUpSong } from './songFile'
@@ -48,6 +49,13 @@ const remoteUpdatedAts: Record<string, number> = {}
  *  this account only views would be refused by the rules anyway; this refuses it locally,
  *  before the round trip and the toast. */
 const roles: Record<string, Role> = {}
+/** Projects whose device copy was newer than the cloud's at sign-in but missing work the
+ *  cloud has. Every push of one is refused as a conflict until it is resolved by hand, or the
+ *  first edit after sign-in would push the poorer copy anyway through the ordinary path. */
+const held = new Set<string>()
+/** True while onSignedIn's pull-then-push pass runs. A debounced push landing mid-pass would
+ *  write the device copy before that pass has checked it against the cloud's. */
+let signInPass = false
 let library: LibraryEntry[] = []
 let pushTimer: ReturnType<typeof setTimeout> | undefined
 let wasSignedIn = !!getCurrentUser()
@@ -113,6 +121,8 @@ export async function refreshRole(): Promise<void> {
  * Cancels before the adopt: a network round trip can easily outlast the 400ms window ad4299b guards. */
 async function adoptRemoteProject(remoteProject: Project) {
   const project = migrateProject(remoteProject)
+  // The cloud copy is now the device copy, so there is nothing left on this device to lose.
+  held.delete(project.id)
   await saveProject(project)
   cancelPendingSave()
   // Undoing past a document that arrived from the other device is incoherent.
@@ -121,7 +131,10 @@ async function adoptRemoteProject(remoteProject: Project) {
 
 /** Same shape as adoptRemoteProject but for a project that isn't the open one:
  * write straight to IndexedDB, never touch which project is active or in memory. */
-const saveRemoteProjectToDb = (remoteProject: Project) => saveProjectRecord(migrateProject(remoteProject))
+const saveRemoteProjectToDb = (remoteProject: Project) => {
+  held.delete(remoteProject.id)
+  return saveProjectRecord(migrateProject(remoteProject))
+}
 
 /** Pulls the library, then adopts only the ACTIVE project into memory. Adopting a non-active
  * project would silently switch which choreography is on screen. Each entry's `updatedAt`
@@ -149,7 +162,11 @@ export async function pullNow(): Promise<void> {
         remoteUpdatedAts[entry.id] = entry.updatedAt
         if (entry.id === activeId) await adoptRemoteProject(remote)
         else await saveRemoteProjectToDb(remote)
-      } catch {
+      } catch (e) {
+        console.error(`Sync pull failed for ${entry.id}`, e)
+        // The listing already proved a cloud copy exists. Without this the sign-in push
+        // would read the project as local-only and write it without checking it first.
+        remoteUpdatedAts[entry.id] = entry.updatedAt
         failedIds.push(entry.id)
       }
     }
@@ -157,6 +174,7 @@ export async function pullNow(): Promise<void> {
     lastError = failedIds.length ? `Pull failed for ${failedIds.length} project(s)` : null
     if (failedIds.length) flash('Sync pull failed for some projects')
   } catch (e) {
+    console.error('Sync pull failed', e)
     lastError = e instanceof Error ? e.message : 'Pull failed'
     flash('Sync pull failed')
   } finally {
@@ -168,6 +186,10 @@ export async function pullNow(): Promise<void> {
 /** Reads the small project document before writing: if it moved to something newer than what
  * this device last saw, that is a real conflict, replacing the sha check the GitHub PUT used. */
 async function pushProjectDoc(project: Project): Promise<Project | null> {
+  if (held.has(project.id)) {
+    const remote = await readContent(project.id)
+    if (remote) return remote
+  }
   const meta = await readMeta(project.id)
   if (!meta) {
     await createProjectDoc(project)
@@ -200,7 +222,7 @@ const mayPush = (id: string) => !(id in roles) || canEdit(roles[id])
 export async function pushNow(): Promise<void> {
   const user = getCurrentUser()
   const project = getState().project
-  if (!user || !project || syncing || getState().shareView || !mayPush(project.id)) return
+  if (!user || !project || syncing || signInPass || getState().shareView || !mayPush(project.id)) return
   syncing = true
   conflict = null
   emit()
@@ -227,7 +249,7 @@ export async function pushNow(): Promise<void> {
  * project is its own document, so pushing B can never touch A's remote copy. */
 export async function pushAllProjects(): Promise<SyncAllResult> {
   const user = getCurrentUser()
-  if (!user || syncing || getState().shareView) return { pushed: 0, failed: [] }
+  if (!user || syncing || signInPass || getState().shareView) return { pushed: 0, failed: [] }
   syncing = true
   conflict = null
   emit()
@@ -294,6 +316,7 @@ export async function resolveConflictKeepMine(): Promise<void> {
   if (!conflict) return
   const bumped = { ...conflict.local, updatedAt: Date.now() }
   conflict = null
+  held.delete(bumped.id)
   await saveProject(bumped)
   set({ project: bumped }, false)
   emit()
@@ -311,7 +334,8 @@ export async function resolveConflictTakeRemote(): Promise<void> {
 }
 
 /** First sign-in on a machine: pull whatever is already remote, then push anything
- * local that's newer or missing there, so what's on this device makes it up too. */
+ * local that's newer or missing there, so what's on this device makes it up too. A newer
+ * copy that lacks work the cloud has is held as a conflict instead of pushed. */
 async function pushLocalOnlyOrNewer(): Promise<void> {
   const user = getCurrentUser()
   if (!user) return
@@ -321,9 +345,22 @@ async function pushLocalOnlyOrNewer(): Promise<void> {
     const project = dbProject.id === activeId && activeProject ? activeProject : dbProject
     if (!mayPush(project.id)) continue
     const remoteUpdatedAt = remoteUpdatedAts[project.id]
-    if (remoteUpdatedAt === undefined || project.updatedAt > remoteUpdatedAt) {
-      await pushProjectDoc(project).catch(() => {})
+    if (remoteUpdatedAt !== undefined && project.updatedAt <= remoteUpdatedAt) continue
+    if (remoteUpdatedAt !== undefined) {
+      // An unreadable cloud copy cannot be checked, so this pass does not overwrite it blind.
+      const remote = await readContent(project.id).catch(() => undefined)
+      if (remote === undefined) continue
+      if (remote && droppedWork(project, remote).length) {
+        held.add(project.id)
+        if (project.id === activeId) {
+          conflict = { local: project, remote }
+          emit()
+        }
+        flash(`Sync conflict: this device's copy of ${project.name} is missing work the cloud has`)
+        continue
+      }
     }
+    await pushProjectDoc(project).catch(() => {})
   }
 }
 
@@ -331,11 +368,19 @@ async function pushLocalOnlyOrNewer(): Promise<void> {
  * invites waiting on this address into real membership, then the usual round trip. Ordered,
  * because a claimed invite has to exist before the pull that lists it. */
 export async function onSignedIn(): Promise<void> {
-  await migrateLegacyProjects()
-  const joined = await claimInvites()
-  await pullNow()
-  await pushLocalOnlyOrNewer()
-  if (joined.length) flash(`${joined.length} project${joined.length === 1 ? '' : 's'} shared with you`)
+  signInPass = true
+  try {
+    await migrateLegacyProjects()
+    const joined = await claimInvites()
+    await pullNow()
+    await pushLocalOnlyOrNewer()
+    if (joined.length) flash(`${joined.length} project${joined.length === 1 ? '' : 's'} shared with you`)
+  } finally {
+    signInPass = false
+    // An edit made during the pass had its push refused above; this gives it one now.
+    const project = getState().project
+    if (project) scheduleSync(project)
+  }
 }
 
 subscribeAuth(() => {
