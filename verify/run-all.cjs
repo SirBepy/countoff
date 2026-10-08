@@ -24,8 +24,10 @@
  * the reason, never silently dropped and never counted as FAIL. See .claude/todos/56-...:
  * a fixture requirement is declared in the same README run-list line as the port and the
  * emulator requirement (`needs fixture `<path>` (or env `<VAR>`)`), not hardcoded per
- * probe name, so a future probe with the same shape (`share-cache-probe.cjs`'s live
- * network+token dependency is a candidate, noted in that todo) can opt in the same way.
+ * probe name. A probe whose line says it `needs a healthy link to Firebase Storage`
+ * (share-cache-probe.cjs) is SKIPPED when this machine's live Storage latency is degraded:
+ * that probe passes in seconds on a normal link and times out on a slow one with the same
+ * tree, so a slow link would otherwise read as a code regression.
  *
  * Serial execution only: several probes share port 42210 and all of them drive a real
  * browser, so concurrency would produce flaky nonsense (see refs/process-hygiene.md's
@@ -43,6 +45,10 @@ const FIREBASE_JSON_PATH = path.join(VERIFY_DIR, '..', 'firebase.json')
 const GLOBAL_DEFAULT_PORT = '42210'
 const PORT_CHECK_TIMEOUT_MS = 1500
 const PROBE_TIMEOUT_MS = 120000
+// Measured 2026-09-26 on the same tree: a healthy link answered in ~0.14s and the probe
+// passed; a degraded one took 2.5-4s and it timed out. 1.5s sits clear of both.
+const STORAGE_LINK_MAX_MS = Number(process.env.COUNTOFF_STORAGE_LINK_MAX_MS) || 1500
+const STORAGE_PING_URL = 'https://firebasestorage.googleapis.com/v0/b/generic-sirbepy-project.firebasestorage.app/o'
 
 // Libraries the probes import (harness.cjs, fixtures.cjs), this runner itself, and
 // screenshot/measuring tools with no pass count (rehearse-shot.cjs, viewer-measure.cjs).
@@ -94,6 +100,7 @@ function parseReadme(readmeText) {
     info.set(name, {
       port: portMatch ? portMatch[1] : null,
       requiresEmulator: /firebase emulators/i.test(line),
+      requiresStorageLink: /needs a healthy link to Firebase Storage/i.test(line),
       fixture: fixtureMatch ? { path: fixtureMatch[1], env: fixtureMatch[2] || null } : null,
     })
   }
@@ -113,6 +120,24 @@ function checkPort(port, timeout = PORT_CHECK_TIMEOUT_MS) {
     socket.once('timeout', () => finish(false))
     socket.once('error', () => finish(false))
   })
+}
+
+/** Median of three timed requests after one untimed warm-up, so the connection setup the
+ *  probe itself would also only pay once is not what decides the verdict. Resolves to
+ *  Infinity when Storage cannot be reached at all. */
+async function storageLatencyMs() {
+  const once = async () => {
+    const started = Date.now()
+    try {
+      await fetch(STORAGE_PING_URL, { method: 'HEAD', signal: AbortSignal.timeout(10000) })
+      return Date.now() - started
+    } catch {
+      return Infinity
+    }
+  }
+  await once()
+  const times = [await once(), await once(), await once()].sort((a, b) => a - b)
+  return times[1]
 }
 
 /** Runs one probe with a hard wall-clock timeout. Uses spawn (not spawnSync) so a
@@ -209,6 +234,14 @@ async function main() {
       const checks = await Promise.all(need.map((p) => checkPort(p)))
       if (checks.some((ok) => !ok)) {
         log('SKIP', label, `Firebase emulator suite not reachable (auth ${need[0]}/firestore ${need[1]}/storage ${need[2]}) - run: firebase emulators:start --only auth,firestore,storage`)
+        continue
+      }
+    }
+
+    if (meta && meta.requiresStorageLink) {
+      const ms = await storageLatencyMs()
+      if (ms > STORAGE_LINK_MAX_MS) {
+        log('SKIP', label, `Firebase Storage link degraded (median ${ms === Infinity ? 'unreachable' : `${ms}ms`}, limit ${STORAGE_LINK_MAX_MS}ms) - a timeout here would say nothing about the code`)
         continue
       }
     }
