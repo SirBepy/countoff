@@ -113,6 +113,9 @@ async function run(browser) {
       return names && names.length === 2 ? names : null
     })
     check('the first device puts its two dancers in the cloud', first.join(',') === 'Ana,Ben', first)
+    // Closing a page mid-upload crashes the Storage emulator outright (ENOENT on the
+    // abandoned blob), which takes auth down with it for every probe after this one.
+    await waitFor('the song upload to finish', async () => (await admin(`projects/${RICH.id}`))?.audioUrl)
     await a.context().close()
 
     const b = await device(browser, POOR)
