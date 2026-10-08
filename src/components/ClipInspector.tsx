@@ -6,7 +6,7 @@ import { formatPrecise, TimeField } from './TimeField'
 
 /** What one caret click or arrow key is worth. A hundredth is a frame or two, a tenth is
  *  the size of a sync that is visibly off. */
-export const STEPS = [0.01, 0.1]
+export const NUDGE_STEPS = [0.01, 0.1]
 
 /** A field names an exact time where a handle can only be dragged towards one, so each
  *  one carries the limits its matching drag already enforces. `srcOut` never floors
@@ -124,7 +124,7 @@ export default function ClipInspector({ project, clip, take, here, step, onStep 
       <div className="f">
         <label>Step</label>
         <span className="vs-step">
-          {STEPS.map((s) => (
+          {NUDGE_STEPS.map((s) => (
             <button
               key={s}
               className={`sm${s === step ? ' on' : ''}`}

@@ -32,7 +32,7 @@ import {
 } from '../lib/video'
 import type { Clip, Project, Take } from '../lib/types'
 import CastPicker from './CastPicker'
-import ClipInspector, { fieldLimits, slip, STEPS } from './ClipInspector'
+import ClipInspector, { fieldLimits, slip, NUDGE_STEPS } from './ClipInspector'
 import CropEditor from './CropEditor'
 import TakesBin, { TAKE_DRAG } from './TakesBin'
 import VideoStage from './VideoStage'
@@ -50,7 +50,7 @@ export default function VideoScreen({ project }: { project: Project }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
   const [snap, setSnap] = useState(true)
-  const [step, setStep] = useState(STEPS[0])
+  const [step, setStep] = useState(NUDGE_STEPS[0])
   const [menu, setMenu] = useState<{ clipId: string; x: number; y: number } | null>(null)
   const [castFor, setCastFor] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
