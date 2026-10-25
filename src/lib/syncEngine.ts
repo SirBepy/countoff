@@ -49,9 +49,9 @@ const remoteUpdatedAts: Record<string, number> = {}
  *  this account only views would be refused by the rules anyway; this refuses it locally,
  *  before the round trip and the toast. */
 const roles: Record<string, Role> = {}
-/** Projects whose device copy was newer than the cloud's at sign-in but missing work the
- *  cloud has. Every push of one is refused as a conflict until it is resolved by hand, or the
- *  first edit after sign-in would push the poorer copy anyway through the ordinary path. */
+/** Projects whose device copy cannot be trusted over the cloud's: newer at sign-in but missing
+ *  work the cloud has, or older and its pull failed. Every push of one is refused as a conflict
+ *  until it is resolved by hand, or the first edit would push it through the ordinary path. */
 const held = new Set<string>()
 /** True while onSignedIn's pull-then-push pass runs. A debounced push landing mid-pass would
  *  write the device copy before that pass has checked it against the cloud's. */
@@ -167,6 +167,10 @@ export async function pullNow(): Promise<void> {
         // The listing already proved a cloud copy exists. Without this the sign-in push
         // would read the project as local-only and write it without checking it first.
         remoteUpdatedAts[entry.id] = entry.updatedAt
+        // Content is only read when the cloud copy is newer than this device's (or the device has
+        // none, and then there is nothing to hold), so any device copy is stale here. The first edit would stamp it newer than the cloud and push it
+        // over the cloud's work, so it is held as a conflict until a pull or the dev settles it.
+        held.add(entry.id)
         failedIds.push(entry.id)
       }
     }

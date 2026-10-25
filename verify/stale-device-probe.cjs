@@ -44,6 +44,8 @@ const RICH = {
 const POOR = { ...RICH, people: [], movements: [], updatedAt: T0 + 30_000 }
 // Touched later AND holds everything the cloud has plus one more dancer: an ordinary push.
 const RICHER = { ...RICH, people: [...RICH.people, person('cid', 'Cid', '#6c6')], updatedAt: T0 + 45_000 }
+// Older than every cloud copy, and poorer: the device that should simply take the cloud's.
+const STALE = { ...RICH, people: [], movements: [], updatedAt: T0 - 10_000 }
 
 const admin = async (docPath) => {
   const res = await fetch(`${FIRESTORE}/${docPath}`, { headers: { Authorization: 'Bearer owner' } })
@@ -80,13 +82,33 @@ async function waitFor(what, probe, timeout = 40000) {
   }
 }
 
-async function device(browser, project) {
+async function device(browser, project, setup) {
   const context = await browser.newContext(desktopContext())
+  if (setup) await setup(context)
   const page = await context.newPage()
   page.on('pageerror', (e) => console.log('  [pageerror]', e.message))
   await seedProject(page, URL, { project, audioBytes: silentWav(12) })
   await page.waitForSelector('.counts, .setup-flow, .setup', { timeout: 25000 })
   return page
+}
+
+/** Makes the first readContent of `pid` on this device throw, the way a dropped link would.
+ *  Firestore's streaming transport cannot be failed per document from Playwright, so the
+ *  failure goes in one level up: the dev server's own read module, served with one guard line
+ *  prepended to readContent. Returns whether that module was actually rewritten, so a renamed
+ *  function cannot turn the scenario into a silent pass. */
+async function failContentReadOnce(context, pid) {
+  const patched = { done: false }
+  await context.addInitScript((id) => (window.__failContentRead = id), pid)
+  await context.route('**/src/lib/collab/read.ts*', async (route) => {
+    const res = await route.fetch()
+    const body = (await res.text()).replace(/export async function readContent\((\w+)\)\s*\{/, (m, arg) => {
+      patched.done = true
+      return `${m} if (window.__failContentRead === ${arg}) { window.__failContentRead = null; throw new Error('probe: injected content read failure') }`
+    })
+    await route.fulfill({ response: res, body })
+  })
+  return patched
 }
 
 const signIn = (page) => page.evaluate((w) => window.__testSignIn(w.email, w.pass), OWNER)
@@ -141,6 +163,22 @@ async function run(browser) {
     }).catch(() => null)
     check('a newer copy that only adds work still pushes on sign-in', !!grown && grown.join(',') === 'Ana,Ben,Cid', grown)
     await c.context().close()
+
+    let patched
+    const d = await device(browser, STALE, async (context) => (patched = await failContentReadOnce(context, RICH.id)))
+    check('the read module was rewritten to fail once', patched.done)
+    const pullFailed = d.waitForFunction(() => document.body.textContent.includes('Sync pull failed'), null, { timeout: 30000 })
+    await signIn(d)
+    check('the sign-in pull of the older copy fails', await pullFailed.then(() => true).catch(() => false))
+    await touch(d)
+    await d.waitForTimeout(PAST_DEBOUNCE)
+    const afterStaleEdit = await cloudPeople()
+    check(
+      'an edit on an older device copy whose pull failed does not push it over the cloud',
+      afterStaleEdit?.join(',') === 'Ana,Ben,Cid',
+      afterStaleEdit,
+    )
+    await d.context().close()
   } catch (e) {
     check('the probe ran to the end', false, e.message)
   } finally {
