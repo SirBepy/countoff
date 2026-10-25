@@ -21,6 +21,13 @@ const THROTTLE = Number(process.argv[4] || 0)
 const START_AT = Number(process.argv[5] || 0)
 const MOBILE = process.argv[6] === '1'
 const DIR = screenshotDir('viewer')
+// A Storage URL's first 110 characters are all bucket and owner uid, identical for every take,
+// so the log names a request by the object's last path segment: which take it is for is the
+// whole question when the prefetch and the element are both on the link.
+const short = (u) => {
+  const m = u.match(/\/o\/[^?]*%2F([^%?]+)\?/)
+  return m ? `take:${m[1]}` : u.slice(0, 110)
+}
 
 async function run() {
   return withBrowser(async (browser) => {
@@ -34,18 +41,18 @@ async function run() {
       const u = r.url()
       if (!/firebasestorage|googleapis|storage/.test(u) || /firestore/.test(u)) return
       inflight.set(r, u)
-      log.push(`${stamp()}s  -> ${r.method()} ${u.slice(0, 110)} range=${r.headers()['range'] || '-'}`)
+      log.push(`${stamp()}s  -> ${r.method()} ${short(u)} range=${r.headers()['range'] || '-'}`)
     })
     page.on('requestfinished', (r) => {
       if (inflight.has(r)) {
         inflight.delete(r)
-        log.push(`${stamp()}s  <- done ${r.url().slice(0, 90)}`)
+        log.push(`${stamp()}s  <- done ${short(r.url())}`)
       }
     })
     page.on('requestfailed', (r) => {
       if (inflight.has(r)) {
         inflight.delete(r)
-        log.push(`${stamp()}s  <- FAILED ${r.failure()?.errorText} ${r.url().slice(0, 90)}`)
+        log.push(`${stamp()}s  <- FAILED ${r.failure()?.errorText} ${short(r.url())}`)
       }
     })
     page.on(
@@ -108,7 +115,7 @@ async function run() {
         const main = document.querySelector('.vstage .vstage-on .vstage-el, .vstage .vstage-crop .vstage-el')
         const warm = [...document.querySelectorAll('.vstage .vstage-warm .vstage-el')]
         const desc = (v) => ({
-          src: (v.getAttribute('src') || '').replace(/^(https?:\/\/[^/]+\/[^?]{0,40}).*$/, '$1…').replace(/^blob:.*$/, 'blob:'),
+          src: (v.getAttribute('src') || '').replace(/^https?:\/\/.*%2F([^%?]+)\?.*$/, 'take:$1').replace(/^blob:.*$/, 'blob:'),
           t: Number(v.currentTime.toFixed(2)),
           ready: v.readyState,
           net: v.networkState,
@@ -171,7 +178,7 @@ async function run() {
     console.log(`frozen currentTime (stuckRuns, weaker signal): ${stuckRuns}s`)
     console.log('\n--- network ---')
     for (const l of log) console.log(l)
-    console.log(`still in flight: ${[...inflight.values()].map((u) => u.slice(0, 90)).join('\n  ')}`)
+    console.log(`still in flight: ${[...inflight.values()].map(short).join('\n  ')}`)
     return { stallRuns, stuckRuns }
   })
 }
