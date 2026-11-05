@@ -150,9 +150,13 @@ service cloud.firestore {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
-    // The pre-collaboration home for a project, private to the account that owns it. Kept
-    // readable so the one-time move into /projects can find them; nothing writes here now.
-    match /users/{uid}/projects/{projectId} {
+    // This project shares one Firestore database and ONE rules file with other apps (pomalo:
+    // users/{uid}/tasks, no_sleep: users/{uid}/noSleepSessions, our-alarms), so every deploy
+    // from here must keep their per-user data open to its owner. Narrowing this to a single
+    // subcollection locks those apps out with "Missing or insufficient permissions".
+    // That includes users/{uid}/projects, the pre-collaboration home of a countoff project,
+    // kept readable so the one-time move into /projects can find them.
+    match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
