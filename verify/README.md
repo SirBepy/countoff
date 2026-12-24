@@ -47,6 +47,7 @@ node verify/setup-beats-probe.cjs [port]  # setup step 2 nudges the anchor and t
 node verify/setup-lyrics-probe.cjs [port]  # setup step 3 stops nagging a song marked as having no lyrics, keeps hand-placed lines put through a fit, and backfills the marker on an older project
 node --experimental-strip-types verify/setup-lyrics-fit-unit.mjs  # direct unit test for src/lib/fit.ts's computeFit (no dev server, no port): the two-point scale/offset solve, same-line and same-srcTime rejection, an implausible-scale rejection, an identity fit, and a negative offset
 node verify/undo-steps-unit.mjs  # direct unit test for the store's undo history (no dev server, no port): a fill or alternate is one undo step, never a phantom empty row, and clearing empty counts pushes no history
+node verify/plural-unit.mjs  # direct unit test for plural() in src/lib/grid.ts (no dev server, no port): "1 song", "2 songs", never "1 songs"
 node verify/qa-high-probe.cjs [port]  # the 2026-12-24 QA highs: setup wizard play button and way home, a non-audio file no longer freezes the import, a restored backup opens in place and asks for the song, Escape closes modals - defaults to 42210
 node --experimental-strip-types verify/dropped-work-unit.mjs  # direct unit test for src/lib/droppedWork.ts (no dev server, no port): which collections a newer device copy is missing from the cloud copy, the check that holds a sign-in push back
 node verify/movement-probe.cjs [port]  # rehearse runway scroll/labels and the floor mini-map - defaults to 42210
