@@ -43,7 +43,7 @@ export default function SetupFlow({ project, onHome }: { project: Project; onHom
           </button>
         )}
         <div className="setup-flow-transport">
-          <button className="primary bar-play" onClick={() => audio.toggle()} title={playing ? 'Pause (Space)' : 'Play (Space)'}>
+          <button className="primary setup-flow-play" onClick={() => audio.toggle()} title={playing ? 'Pause (Space)' : 'Play (Space)'}>
             <i className={`ph ${playing ? 'ph-pause' : 'ph-play'}`} />
           </button>
           <span className="mono faint" style={{ fontSize: 12 }}>
