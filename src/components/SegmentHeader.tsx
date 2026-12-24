@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { audio } from '../lib/audio'
-import { formatTime } from '../lib/grid'
+import { formatTime, plural } from '../lib/grid'
 import { flash, removeSegment, updateSegment } from '../lib/store'
 import type { Segment } from '../lib/types'
 import { useTapTempo } from '../lib/useTapTempo'
@@ -175,7 +175,7 @@ export default function SegmentHeader({ segment, end, selected, removable, first
                 setOpenPopover(null)
               }}
             >
-              <i className="ph ph-microphone-stage i" /> {segment.lyrics.length ? `${segment.lyrics.length} lines` : 'Lyrics'}
+              <i className="ph ph-microphone-stage i" /> {segment.lyrics.length ? plural(segment.lyrics.length, 'line') : 'Lyrics'}
             </button>
             <button
               className="seg-menu-item"

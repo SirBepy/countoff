@@ -1,10 +1,9 @@
+import { plural } from '../lib/grid'
 import { redo, set, toggleHideCast, undo, updateProject, useStore } from '../lib/store'
 import type { Project } from '../lib/types'
 import { useIsDesktop } from '../lib/media'
 import { STEPS, STEP_LABEL } from './SetupFlow'
 import ViewAs from './ViewAs'
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
  * The editor's topbar: title, chips, the setup step picker, view-switch buttons and

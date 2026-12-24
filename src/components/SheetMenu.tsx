@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { tagLabel } from '../lib/cast'
-import { rangesOverlap } from '../lib/grid'
+import { plural, rangesOverlap } from '../lib/grid'
 import { useMenuFit } from '../lib/menuFit'
 import { addComment, duplicateBlock, removeBlocks, restackBlock, set, setBlockCast, uid, useStore } from '../lib/store'
 import { isComment, type Project } from '../lib/types'
@@ -44,7 +44,7 @@ export default function SheetMenu({ project, onEditMove }: Props) {
     <CastPicker
       project={project}
       title="Who does this?"
-      subject={`${project.moves.find((m) => m.id === tagging.moveId)?.name ?? 'This block'} - ${tagging.beats} counts`}
+      subject={`${project.moves.find((m) => m.id === tagging.moveId)?.name ?? 'This block'} - ${plural(tagging.beats, 'count')}`}
       value={tagging.for ?? []}
       overlapping={project.blocks.filter(
         (b) =>

@@ -44,7 +44,8 @@ const FIREBASE_JSON_PATH = path.join(VERIFY_DIR, '..', 'firebase.json')
 
 const GLOBAL_DEFAULT_PORT = '42210'
 const PORT_CHECK_TIMEOUT_MS = 1500
-const PROBE_TIMEOUT_MS = 120000
+// movement-probe alone takes ~87s (2026-12-24); 120s timed out whenever the machine was busy.
+const PROBE_TIMEOUT_MS = 240000
 // Measured 2026-09-26 on the same tree: a healthy link answered in ~0.14s and the probe
 // passed; a degraded one took 2.5-4s and it timed out. 1.5s sits clear of both.
 const STORAGE_LINK_MAX_MS = Number(process.env.COUNTOFF_STORAGE_LINK_MAX_MS) || 1500

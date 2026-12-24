@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { audio, useAudio } from '../lib/audio'
 import { tagLabel, taggedPeople } from '../lib/cast'
 import { beatAt, orderedMovements, stints } from '../lib/floor'
-import { beatDuration, beatToTime, formatTime, rangesOverlap, segmentEnd } from '../lib/grid'
+import { beatDuration, beatToTime, formatTime, plural, rangesOverlap, segmentEnd } from '../lib/grid'
 import { useMenuFit } from '../lib/menuFit'
 import {
   addClip,
@@ -203,6 +203,8 @@ export default function VideoScreen({ project }: { project: Project }) {
       // bare walks the clip along the song, shifted slides the film inside it.
       if (clip && take && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault()
+        // App's global arrow handler steps the playhead a beat; the nudge must not also do that.
+        e.stopPropagation()
         const by = e.key === 'ArrowLeft' ? -step : step
         if (e.shiftKey) return slip(clip, take, by)
         const { min, max } = fieldLimits(project, clip, take).songStart
@@ -245,10 +247,10 @@ export default function VideoScreen({ project }: { project: Project }) {
           <span className="dot" /> Video
         </div>
         <span className="chip only-wide">
-          <i className="ph ph-film-strip i" /> {project.takes.length} takes
+          <i className="ph ph-film-strip i" /> {plural(project.takes.length, 'take')}
         </span>
         <span className="chip only-wide">
-          <i className="ph ph-scissors i" /> {project.clips.length} clips
+          <i className="ph ph-scissors i" /> {plural(project.clips.length, 'clip')}
         </span>
         <span className="chip only-wide">
           <i className="ph ph-percent i" /> covers {formatTime(covered)} of {formatTime(duration)}

@@ -4,6 +4,7 @@ import { deleteProject, duplicateProject, listProjects, loadProjectById, savePro
 import { signOutUser } from '../lib/firebase'
 import { colourFor, distinctColours, initialsFrom } from '../lib/floor'
 import { openProjectById } from '../lib/openProject'
+import { plural } from '../lib/grid'
 import { flash } from '../lib/store'
 import { getLibrary, useSyncStatus } from '../lib/syncEngine'
 import { useSignIn } from '../lib/useSignIn'
@@ -36,7 +37,6 @@ function ago(at: number): string {
   return new Date(at).toLocaleDateString()
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Four faces then a count: past that the stack stops saying who and starts saying how many. */
 function AvatarStack({ members }: { members: Member[] }) {
@@ -309,7 +309,7 @@ export default function Home({ onNewProject, onOpened }: { onNewProject: () => v
             <div className="home-signin-text">
               <div className="home-signin-title">Sign in to see what people shared with you</div>
               <div className="faint">
-                Your own projects stay on this device either way. Signing in carries the choreography and the song.
+                Your own projects stay on this device until you sign in. Signing in carries the choreography and the song to your account.
               </div>
             </div>
             <button className="primary" disabled={signingIn} onClick={() => void signIn()}>

@@ -17,7 +17,8 @@ first tile.
 "1" are both editable, because a detector that is 0.3 BPM out will drift a four-minute song.
 
 **Medley aware.** Mark where each song starts, and where the DJ transitions, drops and breaks land.
-Hit `S`, `T`, `D` or `B` while the track plays to drop a marker at the playhead. Each song keeps its
+Hit `S` while the track plays to start a new song at the playhead, or the Mark button to drop a marker
+(transition, drop, break) there. Each song keeps its
 own tempo, downbeat and lyrics. `Suggest` scans for loudness changes and proposes candidates, which
 you accept or reject by ear.
 

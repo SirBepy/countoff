@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { audio } from '../lib/audio'
 import { computeFit, type CalPoint } from '../lib/fit'
-import { segmentEnd } from '../lib/grid'
+import { plural, segmentEnd } from '../lib/grid'
 import { parseLrc, parsePlain, shiftLyrics } from '../lib/lrc'
 import { flash, uid, updateSegment } from '../lib/store'
 import type { LyricLine, Project, Segment } from '../lib/types'
@@ -86,7 +86,7 @@ function SongLyricsEditor({ project, segment }: { project: Project; segment: Seg
       />
       <div className="row">
         <button className="primary" onClick={importPaste} disabled={!pasted.trim()}>
-          Import {pasted.split('\n').filter((l) => l.trim()).length} lines
+          Import {plural(pasted.split('\n').filter((l) => l.trim()).length, 'line')}
         </button>
         <button onClick={addLine}>
           <i className="ph ph-plus i" /> Add line at playhead

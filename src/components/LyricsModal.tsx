@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { audio } from '../lib/audio'
 import { computeFit, type CalPoint } from '../lib/fit'
-import { formatTime, segmentEnd } from '../lib/grid'
+import { formatTime, plural, segmentEnd } from '../lib/grid'
 import { parseLrc, parsePlain, searchLyrics, shiftLyrics, type LrcResult } from '../lib/lrc'
 import { flash, uid, updateSegment } from '../lib/store'
 import type { LyricLine, Project, Segment } from '../lib/types'
@@ -172,7 +172,7 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
                   flash(describeCounts(lines))
                 }}
               >
-                Import {pasted.split('\n').filter((l) => l.trim()).length} lines
+                Import {plural(pasted.split('\n').filter((l) => l.trim()).length, 'line')}
               </button>
             </>
           )}
