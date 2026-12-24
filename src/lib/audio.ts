@@ -118,6 +118,14 @@ function publishSession(title: string) {
   })
 }
 
+// A fast play/pause rejects the play() promise with an AbortError. That is the user
+// changing their mind, not a failure, so it must not surface as an unhandled rejection.
+function startPlayback() {
+  el.play().catch((e: unknown) => {
+    if (!(e instanceof DOMException && e.name === 'AbortError')) console.error('play failed', e)
+  })
+}
+
 export const audio = {
   el,
   load(url: string, title = 'Countoff') {
@@ -125,15 +133,21 @@ export const audio = {
     el.load()
     publishSession(title)
   },
+  /** Drops the song, so a project with none of its own never plays the previous project's. */
+  unload() {
+    el.pause()
+    el.removeAttribute('src')
+    el.load()
+  },
   setTitle: publishSession,
   play() {
-    void el.play()
+    startPlayback()
   },
   pause() {
     el.pause()
   },
   toggle() {
-    if (el.paused) void el.play()
+    if (el.paused) startPlayback()
     else el.pause()
   },
   seek(time: number) {

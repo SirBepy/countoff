@@ -61,3 +61,6 @@ export function formatTime(seconds: number) {
   const s = Math.floor(seconds % 60)
   return `${m}:${String(s).padStart(2, '0')}`
 }
+
+/** "1 song", "2 songs": a count and its noun, so no screen prints "1 songs". */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

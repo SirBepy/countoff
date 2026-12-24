@@ -1,3 +1,5 @@
+import { audio, useAudio } from '../lib/audio'
+import { formatTime } from '../lib/grid'
 import { set, useStore } from '../lib/store'
 import type { Project } from '../lib/types'
 import SetupCuts from './SetupCuts'
@@ -19,8 +21,13 @@ export const STEP_LABEL: Record<Step, string> = {
  * a step only ever receives `{ project }`, same shape as the flat list it replaces.
  * The topbar picker (src/App.tsx) reaches every step directly too, so this never
  * gates re-entry - it only orders a fresh walkthrough.
+ *
+ * It also owns the transport: "Cut here", "Set the 1" and "Add line at playhead" all
+ * depend on hearing the song, and on a phone there is no Space key, so without a play
+ * button here the downbeat could not be found by ear at all.
  */
-export default function SetupFlow({ project }: { project: Project }) {
+export default function SetupFlow({ project, onHome }: { project: Project; onHome?: () => void }) {
+  const { time, playing } = useAudio()
   const setupStep = useStore((s) => s.setupStep)
   const index = STEPS.indexOf(setupStep)
 
@@ -30,6 +37,19 @@ export default function SetupFlow({ project }: { project: Project }) {
   return (
     <div className="setup-flow">
       <div className="setup-flow-head">
+        {onHome && (
+          <button className="ghost icon" onClick={onHome} title="Back to my choreographies">
+            <i className="ph ph-folders" />
+          </button>
+        )}
+        <div className="setup-flow-transport">
+          <button className="primary bar-play" onClick={() => audio.toggle()} title={playing ? 'Pause (Space)' : 'Play (Space)'}>
+            <i className={`ph ${playing ? 'ph-pause' : 'ph-play'}`} />
+          </button>
+          <span className="mono faint" style={{ fontSize: 12 }}>
+            {formatTime(time)}
+          </span>
+        </div>
         <div className="setup-flow-steps">
           {STEPS.map((step, i) => (
             <button

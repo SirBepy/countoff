@@ -61,7 +61,14 @@ export async function openProjectById(id: string): Promise<boolean> {
     },
     false,
   )
-  if (!(await attachAudio(target))) flash('No song on this device for that one yet. Pick the file from Backups.')
+  if (!(await attachAudio(target))) {
+    // Otherwise the previous project's song stays loaded and plays under this one.
+    const previous = getState().audioUrl
+    audio.unload()
+    set({ audioUrl: null }, false)
+    if (previous?.startsWith('blob:')) URL.revokeObjectURL(previous)
+    flash('No song on this device for that one yet. Pick the file from Backups.')
+  }
   void attachTakes(target)
   return true
 }

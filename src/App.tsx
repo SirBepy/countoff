@@ -137,6 +137,15 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
+      if (e.key === 'Escape') {
+        // Every modal closes by a pointerdown on its own backdrop, so Escape does the same,
+        // and the selection behind it is left alone.
+        const modals = document.querySelectorAll('.modal-back')
+        if (modals.length) {
+          modals[modals.length - 1].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+          return
+        }
+      }
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
       const { selection } = getState()
       const key = e.key.toLowerCase()
@@ -276,7 +285,7 @@ export default function App() {
   if (view === 'setup')
     return (
       <>
-        <SetupFlow project={project} />
+        <SetupFlow project={project} onHome={() => setShowHome(true)} />
         {whoAreYou}
         {toast}
       </>

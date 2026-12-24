@@ -11,10 +11,28 @@ import { audio } from '../lib/audio'
 export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void; onHome?: () => void } = {}) {
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   async function accept(file: File) {
     setBusy('Decoding')
+    setError(null)
+    try {
+      await build(file)
+    } catch (e) {
+      // decodeAudioData rejects a non-audio file; without this the button stayed on
+      // "Decoding..." and disabled until a reload.
+      console.error('import failed', e)
+      // Inline: this screen renders without the app's toast.
+      setError(`${file.name} is not an audio file Countoff can read. Pick another one.`)
+    } finally {
+      setBusy(null)
+      // The same file can then be picked again after the user fixes it.
+      if (input.current) input.current.value = ''
+    }
+  }
+
+  async function build(file: File) {
     const buffer = await decodeAudioBlob(file)
     setBusy('Finding the tempo')
     // Sample the middle of the track: intros and fades skew the estimate.
@@ -69,7 +87,6 @@ export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void;
         ? `Detected ${bpm} BPM. Check the "1" before building.`
         : `Could not detect a tempo (track too short). Set it by hand.`,
     )
-    setBusy(null)
   }
 
   return (
@@ -116,6 +133,11 @@ export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void;
             </>
           )}
         </button>
+        {error && (
+          <p role="alert" style={{ margin: '14px 0 0', color: 'var(--e2)', fontSize: 13 }}>
+            {error}
+          </p>
+        )}
         <input
           ref={input}
           type="file"
@@ -134,7 +156,7 @@ export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void;
           </div>
         )}
         <p className="faint" style={{ marginTop: 22, marginBottom: 0, fontSize: 12 }}>
-          Signed in, the song is uploaded once so anyone you share this with can hear it too.
+          The song stays on this device until you sign in. Signed in, it is uploaded once so anyone you share this with can hear it too.
         </p>
       </div>
     </div>

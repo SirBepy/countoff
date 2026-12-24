@@ -92,7 +92,7 @@ async function seedProject(page, url, { project, audioBytes, snapshots } = {}) {
     { project, audioBase64: audioBytes ? Buffer.from(audioBytes).toString('base64') : null, snapshots },
   )
   await page.goto(url, { waitUntil: 'networkidle' })
-  await page.waitForSelector('.counts, .drop', { timeout: 15000 })
+  await page.waitForSelector('.counts, .drop, .setup-flow', { timeout: 15000 })
   await page.waitForTimeout(600)
 }
 

@@ -10,8 +10,10 @@ import {
   type Snapshot,
 } from '../lib/backup'
 import { audio } from '../lib/audio'
+import { plural } from '../lib/grid'
 import { deleteProject, saveAudio } from '../lib/db'
 import { signOutUser } from '../lib/firebase'
+import { openProjectById } from '../lib/openProject'
 import { cancelPendingSave, flash, replaceProject, updateProject } from '../lib/store'
 import { pushAllProjects, pushNow, resolveConflictKeepMine, resolveConflictTakeRemote, useSyncStatus } from '../lib/syncEngine'
 import type { Project } from '../lib/types'
@@ -25,6 +27,7 @@ export default function BackupModal({ project, onClose }: { project: Project; on
   const [usage, setUsage] = useState({ used: 0, quota: 0 })
   const { signingIn, signIn } = useSignIn(() => flash('Google sign-in failed'))
   const [syncingAll, setSyncingAll] = useState(false)
+  const [restoredName, setRestoredName] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const audioInput = useRef<HTMLInputElement>(null)
   const syncStatus = useSyncStatus()
@@ -69,17 +72,22 @@ export default function BackupModal({ project, onClose }: { project: Project; on
   }
 
   async function doImport(file: File) {
+    let restored: Project
     try {
-      const restored = await importBackup(file)
-      // Adopt the restored project in memory and drop any queued write first,
-      // or the unload flush puts the old project straight back on top of it.
-      cancelPendingSave()
-      replaceProject(restored, { selection: null }, false)
-      flash('Backup restored. Reloading...')
-      setTimeout(() => location.reload(), 700)
+      restored = await importBackup(file)
     } catch {
       flash('That file is not a Countoff backup')
+      return
     }
+    // Open the restored project right here instead of reloading: a reload boots through
+    // adoptActiveProject, which refuses a project with no song and lands on Home, so the
+    // restore looked like it had silently added a second tile with the same name.
+    cancelPendingSave()
+    if (!(await openProjectById(restored.id))) {
+      flash('Could not open the restored backup')
+      return
+    }
+    setRestoredName(restored.name)
   }
 
   async function connectGoogle() {
@@ -118,8 +126,9 @@ export default function BackupModal({ project, onClose }: { project: Project; on
           <div className="field">
             <label>Where it lives</label>
             <p className="muted" style={{ margin: 0 }}>
-              The choreography and the audio are stored in this browser on this machine. Sign in below to copy the
-              choreography to your Google account; the audio never leaves this device.
+              The choreography and the audio are stored in this browser on this machine. Signed out, nothing leaves
+              it. Signed in, the choreography and the song are copied to your Google account, and a backup file
+              leaves the song out.
             </p>
           </div>
 
@@ -142,6 +151,19 @@ export default function BackupModal({ project, onClose }: { project: Project; on
               </button>
             )}
           </div>
+
+          {restoredName && (
+            <div className="result" style={{ cursor: 'default' }} role="status">
+              <i className="ph ph-music-notes i" style={{ color: 'var(--e2)', fontSize: 20 }} />
+              <div style={{ flex: 1 }}>
+                <div className="move-name">Restored {restoredName}</div>
+                <div className="move-note">A backup leaves the song out. Pick the song file to hear it.</div>
+              </div>
+              <button className="primary" onClick={() => audioInput.current?.click()}>
+                Pick the song
+              </button>
+            </div>
+          )}
 
           <div className="field">
             <label>Song file</label>
@@ -285,7 +307,7 @@ export default function BackupModal({ project, onClose }: { project: Project; on
                   <div style={{ flex: 1 }}>
                     <div className="move-name">{new Date(snap.at).toLocaleString()}</div>
                     <div className="move-note">
-                      {snap.label} · {snap.project.segments.length} songs
+                      {snap.label} · {plural(snap.project.segments.length, 'song')}
                     </div>
                   </div>
                   <button
