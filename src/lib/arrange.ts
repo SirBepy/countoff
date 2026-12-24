@@ -1,4 +1,4 @@
-import { addBlocks, clearRange, flash, getState, uid, type Selection } from './store'
+import { flash, replaceRange, getState, uid, type Selection } from './store'
 import type { Tagged } from './cast'
 import type { Block } from './types'
 
@@ -28,7 +28,6 @@ export function fillSelection(selection: Selection, moveId: string) {
   }
 
   const audience = placingFor()
-  clearRange(selection.segmentId, selection.startBeat, repeats * move.beats, audience)
   const blocks: Block[] = Array.from({ length: repeats }, (_, i) => ({
     id: uid(),
     segmentId: selection.segmentId,
@@ -37,7 +36,7 @@ export function fillSelection(selection: Selection, moveId: string) {
     beats: move.beats,
     ...audience,
   }))
-  addBlocks(blocks)
+  replaceRange(selection.segmentId, selection.startBeat, repeats * move.beats, audience, blocks)
   const who = audience.for ? ` for ${project.people.find((p) => p.id === audience.for![0])?.name ?? 'them'}` : ''
   flash(repeats > 1 ? `${move.name} x${repeats}${who}` : `${move.name}${who}`)
 }
@@ -68,7 +67,6 @@ export function alternateSelection(selection: Selection, moveIdA: string, moveId
     useA = !useA
   }
   if (!blocks.length) return
-  clearRange(selection.segmentId, selection.startBeat, beat - selection.startBeat, audience)
-  addBlocks(blocks)
+  replaceRange(selection.segmentId, selection.startBeat, beat - selection.startBeat, audience, blocks)
   flash(`${a.name} / ${b.name} alternating`)
 }

@@ -424,18 +424,39 @@ export const removeMove = (id: string) =>
  * makes the sheet safe to edit while a variant exists under it.
  */
 export function clearRange(segmentId: string, startBeat: number, beats: number, audience: Tagged = {}) {
+  if (!hasInRange(S.state.project, segmentId, startBeat, beats, audience)) return
+  withProject((p) => ({ ...p, blocks: keepOutsideRange(p.blocks, segmentId, startBeat, beats, audience) }))
+}
+
+/**
+ * clearRange and addBlocks as ONE history entry. A fill that cleared and then added in two
+ * calls left an undo step showing the row empty, a state the user never saw.
+ */
+export function replaceRange(
+  segmentId: string,
+  startBeat: number,
+  beats: number,
+  audience: Tagged,
+  blocks: Block[],
+) {
   withProject((p) => ({
     ...p,
-    blocks: p.blocks.filter(
-      (b) =>
-        isComment(b) ||
-        !sameAudience(b, audience) ||
-        b.segmentId !== segmentId ||
-        b.startBeat + b.beats <= startBeat ||
-        b.startBeat >= startBeat + beats,
-    ),
+    blocks: [...keepOutsideRange(p.blocks, segmentId, startBeat, beats, audience), ...blocks],
   }))
 }
+
+const keepOutsideRange = (blocks: Block[], segmentId: string, startBeat: number, beats: number, audience: Tagged) =>
+  blocks.filter(
+    (b) =>
+      isComment(b) ||
+      !sameAudience(b, audience) ||
+      b.segmentId !== segmentId ||
+      b.startBeat + b.beats <= startBeat ||
+      b.startBeat >= startBeat + beats,
+  )
+
+const hasInRange = (p: Project | null, segmentId: string, startBeat: number, beats: number, audience: Tagged) =>
+  !!p && keepOutsideRange(p.blocks, segmentId, startBeat, beats, audience).length !== p.blocks.length
 
 /** Retags one placement. An empty pick means everyone, the same as never having tagged it. */
 export const setBlockCast = (id: string, ids: string[]) =>
