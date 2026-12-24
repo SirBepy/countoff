@@ -78,8 +78,23 @@ async function restore(browser) {
 
   let reloaded = false
   page.on('framenavigated', (f) => f === page.mainFrame() && (reloaded = true))
+  // An edit still inside the 400ms save debounce when the restore lands must not be lost.
+  await page.fill('.project-name', 'EDITED JUST BEFORE RESTORE')
   await page.setInputFiles('.modal input[accept="application/json"]', file)
   await page.waitForTimeout(1500)
+  const leftBehind = await page.evaluate(
+    (id) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('countoff')
+        open.onsuccess = () => {
+          const r = open.result.transaction('project', 'readonly').objectStore('project').get(id)
+          r.onsuccess = () => resolve(r.result?.name)
+          r.onerror = () => reject(r.error)
+        }
+      }),
+    PROJECT.id,
+  )
+  check('the edit made just before restoring was saved to the project it belonged to', leftBehind === 'EDITED JUST BEFORE RESTORE', leftBehind)
 
   check('the restore did not bounce through a reload to Home', !reloaded)
   check('Home is not what is on screen', (await page.locator('.home-card.new').count()) === 0)

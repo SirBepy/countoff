@@ -11,10 +11,10 @@ import {
 } from '../lib/backup'
 import { audio } from '../lib/audio'
 import { plural } from '../lib/grid'
-import { deleteProject, saveAudio } from '../lib/db'
+import { deleteProject, saveAudio, saveProject } from '../lib/db'
 import { signOutUser } from '../lib/firebase'
 import { openProjectById } from '../lib/openProject'
-import { cancelPendingSave, flash, replaceProject, updateProject } from '../lib/store'
+import { cancelPendingSave, flash, getState, hasPendingSave, replaceProject, updateProject } from '../lib/store'
 import { pushAllProjects, pushNow, resolveConflictKeepMine, resolveConflictTakeRemote, useSyncStatus } from '../lib/syncEngine'
 import type { Project } from '../lib/types'
 import { useSignIn } from '../lib/useSignIn'
@@ -72,6 +72,14 @@ export default function BackupModal({ project, onClose }: { project: Project; on
   }
 
   async function doImport(file: File) {
+    // Writes the project being left first: restoring keeps the app running, so no unload
+    // flush follows, and the edit made in the last 400ms would otherwise be dropped.
+    // Before importBackup, because every save also marks its project as the active one.
+    const leaving = getState().project
+    if (leaving && hasPendingSave()) {
+      cancelPendingSave()
+      await saveProject(leaving)
+    }
     let restored: Project
     try {
       restored = await importBackup(file)

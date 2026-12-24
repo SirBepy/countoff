@@ -137,7 +137,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) {
         // Every modal closes by a pointerdown on its own backdrop, so Escape does the same,
         // and the selection behind it is left alone.
         const modals = document.querySelectorAll('.modal-back')

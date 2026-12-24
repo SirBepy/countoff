@@ -138,6 +138,10 @@ export const audio = {
     el.pause()
     el.removeAttribute('src')
     el.load()
+    // None of these fire an event on an already paused, emptied element, so the clock
+    // would keep the previous song's time and duration.
+    S.loop = null
+    notify()
   },
   setTitle: publishSession,
   play() {
