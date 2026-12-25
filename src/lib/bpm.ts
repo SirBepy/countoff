@@ -1,8 +1,12 @@
 import { loadAudio } from './db'
 
 const HOP = 512
-const MIN_BPM = 70
+const MIN_BPM = 60
 const MAX_BPM = 185
+/** How close the double-tempo lag must score to the best one to be preferred over it. */
+const OCTAVE_RATIO = 0.9
+/** Half-width in frames of the triangular smoothing applied to the onset envelope. */
+const SMOOTH = 2
 
 export interface TempoEstimate {
   bpm: number
@@ -43,13 +47,28 @@ function onsetEnvelope(buffer: AudioBuffer): { env: Float32Array; fps: number } 
   return { env, fps: buffer.sampleRate / HOP }
 }
 
+/** Mean-removed and smoothed over a few frames. A beat period is rarely a whole number of
+ *  frames, and an unsmoothed onset is one frame wide, so a lag a fraction of a frame off
+ *  the true period missed every onset and scored a fast song below its own half tempo. */
 function normalise(env: Float32Array) {
+  const smooth = new Float32Array(env.length)
+  for (let i = 0; i < env.length; i++) {
+    let sum = 0
+    let weight = 0
+    for (let k = -SMOOTH; k <= SMOOTH; k++) {
+      const j = i + k
+      if (j < 0 || j >= env.length) continue
+      const w = SMOOTH + 1 - Math.abs(k)
+      sum += env[j] * w
+      weight += w
+    }
+    smooth[i] = sum / weight
+  }
   let mean = 0
-  for (const v of env) mean += v
-  mean /= env.length || 1
-  const out = new Float32Array(env.length)
-  for (let i = 0; i < env.length; i++) out[i] = env[i] - mean
-  return out
+  for (const v of smooth) mean += v
+  mean /= smooth.length || 1
+  for (let i = 0; i < smooth.length; i++) smooth[i] -= mean
+  return smooth
 }
 
 /**
@@ -82,6 +101,17 @@ export function detectTempo(buffer: AudioBuffer, from = 0, to = Infinity, origin
     }
   }
 
+  // A period of two beats correlates almost as well as one beat, so a fast song can peak
+  // at half its tempo. The faster octave wins when it is nearly as strong; a slow song's
+  // half-beat lag lands between its beats and scores far lower, so it keeps its own tempo.
+  // Half a whole-frame lag falls between frames, so take the stronger of its neighbours.
+  const near = Math.floor(bestLag / 2)
+  const half = scores[near + 1] > scores[near] ? near + 1 : near
+  if (half >= minLag && scores[half] >= OCTAVE_RATIO * bestScore) {
+    bestLag = half
+    bestScore = scores[half]
+  }
+
   // One hop is ~3 BPM of resolution up here, enough to drift a grid by seconds
   // over a four-minute track, so interpolate the peak to sub-hop precision.
   let refinedLag = bestLag
@@ -91,9 +121,9 @@ export function detectTempo(buffer: AudioBuffer, from = 0, to = Infinity, origin
     if (denom !== 0) refinedLag = bestLag + Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / denom))
   }
 
-  let bpm = (60 * fps) / refinedLag
-  while (bpm < 90) bpm *= 2
-  while (bpm > 180) bpm /= 2
+  // No octave folding here: the lag search above is already bounded to MIN_BPM..MAX_BPM,
+  // and doubling everything under 90 is what turned every 75 BPM song into 150.
+  const bpm = (60 * fps) / refinedLag
 
   const period = (60 / bpm) * fps
   let bestPhase = 0
@@ -117,6 +147,20 @@ export function detectTempo(buffer: AudioBuffer, from = 0, to = Infinity, origin
   const phase = detected - Math.floor((detected - origin) / beat) * beat
 
   return { measurable: true, bpm: rounded, phase, confidence }
+}
+
+/**
+ * Tempo of one song spanning [start, end) of the file. The one window rule every
+ * whole-song detection uses (import, the Beats step), so the same song never reads two
+ * different tempos depending on which screen asked: intros and fades skew the estimate,
+ * so skip the first 20s (or a tenth of a shorter song) and measure up to a minute.
+ */
+export function detectSongTempo(buffer: AudioBuffer, start: number, end: number): TempoResult {
+  const stop = Math.min(end, buffer.duration)
+  const length = stop - start
+  // Never skip so much that a short song drops under the measurable floor.
+  const from = start + Math.max(0, Math.min(20, length * 0.1, length - MIN_MEASURABLE_SECONDS))
+  return detectTempo(buffer, from, Math.min(from + 60, stop), start)
 }
 
 /** Median inter-tap interval, so one clumsy tap does not wreck the estimate. */
@@ -145,4 +189,11 @@ export async function measureStoredTempo(from: number, to: number, origin = from
   if (!blob) return null
   const buffer = await decodeAudioBlob(blob)
   return detectTempo(buffer, from, to, origin)
+}
+
+/** The stored song's tempo for one whole song, under the same window rule as import and Beats. */
+export async function measureStoredSongTempo(start: number, end: number): Promise<TempoResult | null> {
+  const blob = await loadAudio()
+  if (!blob) return null
+  return detectSongTempo(await decodeAudioBlob(blob), start, end)
 }

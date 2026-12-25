@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { audio, useAudio } from '../lib/audio'
-import { decodeAudioBlob, detectTempo, type TempoResult } from '../lib/bpm'
+import { decodeAudioBlob, detectSongTempo, type TempoResult } from '../lib/bpm'
 import { loadAudio } from '../lib/db'
 import { formatTime, segmentEnd } from '../lib/grid'
 import { flash, updateSegment } from '../lib/store'
@@ -206,7 +206,7 @@ export default function SetupBeats({ project }: { project: Project }) {
     // a later nudge or Accept to a segment must not trigger a silent re-detect.
     const next: Record<string, TempoResult> = {}
     segments.forEach((seg, i) => {
-      next[seg.id] = detectTempo(buffer, seg.start, segmentEnd(segments, i, project.duration), seg.start)
+      next[seg.id] = detectSongTempo(buffer, seg.start, segmentEnd(segments, i, project.duration))
     })
     setProposals(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -214,7 +214,7 @@ export default function SetupBeats({ project }: { project: Project }) {
 
   function detectOne(seg: Segment, i: number) {
     if (!buffer) return
-    const result = detectTempo(buffer, seg.start, segmentEnd(segments, i, project.duration), seg.start)
+    const result = detectSongTempo(buffer, seg.start, segmentEnd(segments, i, project.duration))
     setProposals((p) => ({ ...p, [seg.id]: result }))
   }
 

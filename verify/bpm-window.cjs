@@ -31,9 +31,8 @@ async function run(label) {
       const ctx = new AudioContext()
       const buffer = await ctx.decodeAudioData(bytes.buffer)
       await ctx.close()
-      const { detectTempo } = await import('/src/lib/bpm.ts')
-      const from = Math.min(20, buffer.duration * 0.1)
-      const est = detectTempo(buffer, from, Math.min(from + 60, buffer.duration))
+      const { detectSongTempo } = await import('/src/lib/bpm.ts')
+      const est = detectSongTempo(buffer, 0, buffer.duration)
       return { duration: buffer.duration, bpm: est.measurable ? est.bpm : 120, anchor: est.measurable ? est.phase : 0 }
     }, audioBytes.toString('base64'))
 

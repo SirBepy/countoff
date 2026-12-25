@@ -1,4 +1,4 @@
-import { measureStoredTempo } from './bpm'
+import { measureStoredSongTempo } from './bpm'
 import { DEFAULT_COUNTS_PER_ROW } from './grid'
 import { addMarker, addSegment, flash, getState, set, uid, updateSegment } from './store'
 import type { Segment } from './types'
@@ -82,9 +82,9 @@ export async function splitSongAt(time: number): Promise<string | null> {
     let bpm = previous?.bpm ?? 120
     let anchor = time
     const [estimate, previousEstimate] = await Promise.all([
-      measureStoredTempo(time, end, time).catch(() => null),
+      measureStoredSongTempo(time, end).catch(() => null),
       rescorePrevious
-        ? measureStoredTempo(previous.start, time, previous.start).catch(() => null)
+        ? measureStoredSongTempo(previous.start, time).catch(() => null)
         : Promise.resolve(null),
     ])
     // A cut near the end of the file, or right before the next one, can leave less
