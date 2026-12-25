@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { flash } from './store'
 
 export interface Loop {
   from: number
@@ -121,6 +122,12 @@ function publishSession(title: string) {
 // A fast play/pause rejects the play() promise with an AbortError. That is the user
 // changing their mind, not a failure, so it must not surface as an unhandled rejection.
 function startPlayback() {
+  // With no song, play() never settles and leaves paused false, so the button would
+  // show Pause over silence.
+  if (!el.getAttribute('src')) {
+    flash('No song attached to this project yet. Pick the file from Backups.')
+    return
+  }
   el.play().catch((e: unknown) => {
     if (!(e instanceof DOMException && e.name === 'AbortError')) console.error('play failed', e)
   })

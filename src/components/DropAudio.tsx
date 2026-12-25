@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { decodeAudioBlob, detectTempo } from '../lib/bpm'
+import { decodeAudioBlob, detectSongTempo } from '../lib/bpm'
 import { saveAudio, saveProject } from '../lib/db'
 import { DEFAULT_FLOOR, DEFAULT_WALK_COUNTS } from '../lib/floor'
 import { DEFAULT_COUNTS_PER_ROW } from '../lib/grid'
@@ -7,6 +7,7 @@ import { STARTER_MOVES } from '../lib/moves'
 import { flash, replaceProject, uid } from '../lib/store'
 import type { Project } from '../lib/types'
 import { audio } from '../lib/audio'
+import { landingView } from '../lib/openProject'
 
 export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void; onHome?: () => void } = {}) {
   const [over, setOver] = useState(false)
@@ -35,9 +36,7 @@ export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void;
   async function build(file: File) {
     const buffer = await decodeAudioBlob(file)
     setBusy('Finding the tempo')
-    // Sample the middle of the track: intros and fades skew the estimate.
-    const from = Math.min(20, buffer.duration * 0.1)
-    const estimate = detectTempo(buffer, from, Math.min(from + 60, buffer.duration))
+    const estimate = detectSongTempo(buffer, 0, buffer.duration)
     // A dropped file under the measurable floor (a short test clip, a stub) still
     // needs a starting point - fall back to 120 rather than block the drop, same
     // as the detect-on-cut fallback in markers.ts.
@@ -81,7 +80,8 @@ export default function DropAudio({ onCancel, onHome }: { onCancel?: () => void;
     await saveProject(project)
     const url = URL.createObjectURL(file)
     audio.load(url)
-    replaceProject(project, { audioUrl: url })
+    // The same screen a reload of this project lands on (openProject.ts landingView).
+    replaceProject(project, { audioUrl: url, view: landingView(project), setupStep: 'cuts', selection: null })
     flash(
       estimate.measurable
         ? `Detected ${bpm} BPM. Check the "1" before building.`

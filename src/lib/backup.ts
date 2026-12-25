@@ -1,5 +1,5 @@
 import { loadProject, migrateProject, saveProject } from './db'
-import { uid } from './store'
+import { getState, uid } from './store'
 import type { Project } from './types'
 
 const snapshotKey = (projectId: string) => `countoff.snapshots.${projectId}`
@@ -65,7 +65,9 @@ export async function restoreSnapshot(snap: Snapshot): Promise<Project> {
  * embedding it would outgrow what a browser will hand over.
  */
 export async function exportBackup(): Promise<Blob> {
-  const project = await loadProject()
+  // The open project is the truth: the saved copy lags it by the 400ms save debounce, so
+  // an export right after an edit would leave that edit out.
+  const project = getState().project ?? (await loadProject())
   if (!project) throw new Error('nothing to export')
   return new Blob([JSON.stringify({ format: FORMAT, exportedAt: Date.now(), project })], {
     type: 'application/json',

@@ -3,9 +3,9 @@ import { OwnerRowStrandedError, deleteProjectDoc, leaveProject, listLibrary, typ
 import { deleteProject, duplicateProject, listProjects, loadProjectById, saveProjectRecord } from '../lib/db'
 import { signOutUser } from '../lib/firebase'
 import { colourFor, distinctColours, initialsFrom } from '../lib/floor'
-import { openProjectById } from '../lib/openProject'
+import { closeProject, openProjectById } from '../lib/openProject'
 import { plural } from '../lib/grid'
-import { flash } from '../lib/store'
+import { flash, getState } from '../lib/store'
 import { getLibrary, useSyncStatus } from '../lib/syncEngine'
 import { useSignIn } from '../lib/useSignIn'
 
@@ -164,6 +164,9 @@ export default function Home({ onNewProject, onOpened }: { onNewProject: () => v
       ? `Delete "${card.name}"?${card.shared ? ' Everyone you shared it with loses it too.' : ''} This cannot be undone.`
       : `Leave "${card.name}"? You can get back in with a new invite.`
     if (!confirm(question)) return
+    // Still in the store, the deleted project would reopen from New's "back" button, and
+    // its next save would write it back into the library.
+    if (getState().project?.id === card.id) closeProject()
     if (card.role === 'owner')
       await deleteProjectDoc(card.id).catch((e: unknown) =>
         flash(e instanceof OwnerRowStrandedError ? 'Removed, but a leftover trace of it did not clear' : 'Could not remove it from the cloud'),
@@ -198,6 +201,8 @@ export default function Home({ onNewProject, onOpened }: { onNewProject: () => v
               onClick={(e) => e.stopPropagation()}
               onBlur={(e) => void commitRename(c, e.target.value)}
               onKeyDown={(e) => {
+                // The card around this input opens the project on Enter.
+                e.stopPropagation()
                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
                 if (e.key === 'Escape') setRenamingId(null)
               }}

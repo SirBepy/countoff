@@ -192,6 +192,9 @@ export interface Project {
   duration: number
   segments: Segment[]
   blocks: Block[]
+  /** The dancer has left setup for the sheet at least once. Absent on older projects,
+   *  which then land by whether any move is placed, as they always have. */
+  setupDone?: boolean
   moves: Move[]
   markers: Marker[]
   people: Person[]

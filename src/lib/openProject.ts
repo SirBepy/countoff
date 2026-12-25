@@ -1,9 +1,9 @@
 import { audio } from './audio'
 import { readContent, readMeta, readMyRole, type Role } from './collab'
-import { loadAudio, loadProjectById, migrateProject, saveProjectRecord, setActiveProjectId } from './db'
+import { clearActiveProjectId, loadAudio, loadProjectById, migrateProject, saveProjectRecord, setActiveProjectId } from './db'
 import { getCurrentUser } from './firebase'
 import { fetchSong } from './songFile'
-import { cancelPendingSave, flash, getState, replaceProject, set } from './store'
+import { cancelPendingSave, flash, getState, replaceProject, set, type UiState } from './store'
 import { attachTakes } from './takes'
 import type { Project } from './types'
 
@@ -30,6 +30,23 @@ export async function attachAudio(project: Project): Promise<boolean> {
   return true
 }
 
+/** Where a project opens. No moves placed and setup never left means the dancer has not
+ *  started choreographing yet, so it lands on setup; the same rule for an import, a reload
+ *  and an open from the library, so the three can never disagree. */
+export const landingView = (p: Project): UiState['view'] => (p.blocks.length === 0 && !p.setupDone ? 'setup' : 'sheet')
+
+/** Drops the open project without opening another, for when it was just deleted. Its
+ *  pending save is cancelled and it stops being the active one, or the next edit, the
+ *  unload flush or a reload would write it straight back into the library. */
+export function closeProject() {
+  cancelPendingSave()
+  clearActiveProjectId()
+  const previous = getState().audioUrl
+  audio.unload()
+  replaceProject(null, { audioUrl: null, selection: null, role: null, readOnly: false, shareView: false }, false)
+  if (previous?.startsWith('blob:')) URL.revokeObjectURL(previous)
+}
+
 /**
  * Opens a project by id, wherever it lives: this device, or a collaborator's copy this
  * device has never seen. Order from the spec: kill the debounced save, swap the document,
@@ -54,7 +71,8 @@ export async function openProjectById(id: string): Promise<boolean> {
     target,
     {
       selection: null,
-      view: target.blocks.length === 0 ? 'setup' : 'sheet',
+      view: landingView(target),
+      setupStep: 'cuts',
       role,
       readOnly: role === 'viewer',
       shareView: false,

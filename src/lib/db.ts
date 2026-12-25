@@ -73,6 +73,7 @@ async function tx<T>(store: string, mode: IDBTransactionMode, run: (s: IDBObject
 
 export const getActiveProjectId = () => localStorage.getItem(ACTIVE_KEY)
 export const setActiveProjectId = (id: string) => localStorage.setItem(ACTIVE_KEY, id)
+export const clearActiveProjectId = () => localStorage.removeItem(ACTIVE_KEY)
 
 /** Writes the record without touching which project is active; use for editing a project that isn't the open one. */
 export const saveProjectRecord = (p: Project) => tx('project', 'readwrite', (s) => s.put(p, p.id))

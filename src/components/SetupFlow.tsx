@@ -1,6 +1,6 @@
 import { audio, useAudio } from '../lib/audio'
 import { formatTime } from '../lib/grid'
-import { set, useStore } from '../lib/store'
+import { markSetupDone, set, useStore } from '../lib/store'
 import type { Project } from '../lib/types'
 import SetupCuts from './SetupCuts'
 import SetupBeats from './SetupBeats'
@@ -32,7 +32,10 @@ export default function SetupFlow({ project, onHome }: { project: Project; onHom
   const index = STEPS.indexOf(setupStep)
 
   const goTo = (step: Step) => set({ setupStep: step }, false)
-  const goToSheet = () => set({ view: 'sheet' }, false)
+  const goToSheet = () => {
+    markSetupDone()
+    set({ view: 'sheet' }, false)
+  }
 
   return (
     <div className="setup-flow">

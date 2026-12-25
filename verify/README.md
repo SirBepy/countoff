@@ -48,6 +48,9 @@ node verify/setup-lyrics-probe.cjs [port]  # setup step 3 stops nagging a song m
 node --experimental-strip-types verify/setup-lyrics-fit-unit.mjs  # direct unit test for src/lib/fit.ts's computeFit (no dev server, no port): the two-point scale/offset solve, same-line and same-srcTime rejection, an implausible-scale rejection, an identity fit, and a negative offset
 node verify/undo-steps-unit.mjs  # direct unit test for the store's undo history (no dev server, no port): a fill or alternate is one undo step, never a phantom empty row, and clearing empty counts pushes no history
 node verify/plural-unit.mjs  # direct unit test for plural() in src/lib/grid.ts (no dev server, no port): "1 song", "2 songs", never "1 songs"
+node verify/qa2-probe.cjs [port]  # the 2026-12-25 QA round 2 defects: a deleted project stays deleted, a second lyrics paste appends, a lyric time types as typed, an export carries the last edit, Enter on a Home rename stays on Home, Play with no song refuses and says why, and an import lands where its reload does - defaults to 42210
+node verify/tempo-unit.mjs  # direct unit test for todo pc-0069 (no dev server, no port): synthesised click tracks from 75 to 170 BPM read on the right octave at 20, 30 and 45s, and import and the Beats step agree on the same song
+node verify/lyrics-unit.mjs  # direct unit test for src/lib/lrc.ts's line rules (no dev server, no port): a second paste appends, an untimed line is on no row, tap-to-sync times lines in pasted order, a double Add line makes one line
 node verify/qa-high-probe.cjs [port]  # the 2026-12-24 QA highs: setup wizard play button and way home, a non-audio file no longer freezes the import, a restored backup opens in place and asks for the song, Escape closes modals - defaults to 42210
 node --experimental-strip-types verify/dropped-work-unit.mjs  # direct unit test for src/lib/droppedWork.ts (no dev server, no port): which collections a newer device copy is missing from the cloud copy, the check that holds a sign-in push back
 node verify/movement-probe.cjs [port]  # rehearse runway scroll/labels and the floor mini-map - defaults to 42210
@@ -163,7 +166,8 @@ below.
    and waits 700ms) before every gesture that follows.
 9. The dev server binds IPv6, so `127.0.0.1` refuses and `localhost` works.
 10. A seeded project with `blocks: []` boots into the setup wizard, not the sheet
-    (`src/lib/openProject.ts` routes on `blocks.length === 0`). `seedProject` waits for
+    (`landingView` in `src/lib/openProject.ts` routes on `blocks.length === 0` unless the
+    project carries `setupDone: true`). `seedProject` waits for
     `.counts, .drop` and neither ever appears, so the seed times out 15 seconds later with no hint
     that the project shape is what did it. Give every fixture at least one block and the move it
     names, even when the probe has nothing to do with the sheet.

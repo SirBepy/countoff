@@ -309,12 +309,21 @@ export function redo() {
  * Chokepoint for writes that REPLACE the whole project (new file, backup restore, sync
  * pull). Undoing past a document that arrived from elsewhere is incoherent, so both stacks reset.
  */
-export function replaceProject(project: Project, patch: Partial<UiState> = {}, persist = true) {
+export function replaceProject(project: Project | null, patch: Partial<UiState> = {}, persist = true) {
   S.undoStack = []
   S.redoStack = []
   S.coalesce = null
   S.gesture = null
   set({ project, canUndo: false, canRedo: false, ...patch }, persist)
+}
+
+/** Leaving setup for the sheet is navigation, not an edit, so it skips undo history: a
+ *  Ctrl+Z that only flipped where a reload lands would be a step the user never saw. It is
+ *  still saved, so a reload of a project with nothing placed yet stays on the sheet. */
+export function markSetupDone() {
+  const p = S.state.project
+  if (!p || S.state.readOnly || p.setupDone) return
+  set({ project: { ...p, setupDone: true, updatedAt: Date.now() } })
 }
 
 export const updateProject = (patch: Partial<Project>, coalesceKey?: string) =>

@@ -61,7 +61,7 @@ const STORAGE_PING_URL = 'https://firebasestorage.googleapis.com/v0/b/generic-si
 const NON_PROBES = new Set(['harness.cjs', 'fixtures.cjs', 'rehearse-shot.cjs', 'viewer-measure.cjs', 'run-all.cjs'])
 
 // Probes that take no port argument at all.
-const NO_PORT = new Set(['readme-list-check', 'setup-lyrics-fit-unit', 'dropped-work-unit'])
+const NO_PORT = new Set(['readme-list-check', 'setup-lyrics-fit-unit', 'dropped-work-unit', 'tempo-unit', 'lyrics-unit'])
 
 // Extensions treated as probe files, and the extra node flags each needs to run. A .mjs
 // probe (verify/setup-lyrics-fit-unit.mjs, see .claude/todos/59-...) imports a .ts module

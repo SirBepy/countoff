@@ -42,6 +42,7 @@ import {
   useStore,
 } from './lib/store'
 import { pullNow, scheduleSync, watchProject } from './lib/syncEngine'
+import { landingView } from './lib/openProject'
 import { useBoot, VIEW_TOKEN } from './lib/useBoot'
 
 // The dancer a per-person link names, read at the same moment the share token is:
@@ -55,10 +56,10 @@ export default function App() {
   const libraryOpen = useStore((s) => s.libraryOpen)
   const readOnly = useStore((s) => s.readOnly)
   const askWhoAreYou = useStore((s) => s.askWhoAreYou)
-  // No blocks placed yet means he hasn't started choreographing; land on setup. Passed in
-  // rather than written inside useBoot, since the landing view is derived here, never stored.
+  // Setup until he has started choreographing (openProject.ts landingView). Passed in rather
+  // than written inside useBoot, since the landing view is derived, never stored as a view.
   const { booted, shareProgress, viewToken, segmentId, setSegmentId, joinToken, joining, setJoining, showHome, setShowHome } =
-    useBoot((saved) => (saved.blocks.length === 0 ? 'setup' : 'sheet'))
+    useBoot(landingView)
   const [lyricsFor, setLyricsFor] = useState<string | null>(null)
   const [moveFor, setMoveFor] = useState<string | null>(null)
   const [markerFor, setMarkerFor] = useState<string | null>(null)
