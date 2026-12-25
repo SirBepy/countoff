@@ -5,6 +5,10 @@ const MIN_BPM = 60
 const MAX_BPM = 185
 /** How close the double-tempo lag must score to the best one to be preferred over it. */
 const OCTAVE_RATIO = 0.9
+/** Down to here the double-tempo lag is an ambiguous alternation, settled by PRIOR_BPM. */
+const AMBIGUOUS_RATIO = 0.5
+/** The tempo listeners default to when a pattern fits two octaves equally well. */
+const PRIOR_BPM = 115
 /** Half-width in frames of the triangular smoothing applied to the onset envelope. */
 const SMOOTH = 2
 
@@ -104,12 +108,20 @@ export function detectTempo(buffer: AudioBuffer, from = 0, to = Infinity, origin
   // A period of two beats correlates almost as well as one beat, so a fast song can peak
   // at half its tempo. The faster octave wins when it is nearly as strong; a slow song's
   // half-beat lag lands between its beats and scores far lower, so it keeps its own tempo.
+  // In between sits a loud-soft alternation, which is the same signal whether it is a slow
+  // song with off-beat hats or a fast one with a faint backbeat: it takes the octave nearer
+  // the tempo people tap along to by default.
   // Half a whole-frame lag falls between frames, so take the stronger of its neighbours.
   const near = Math.floor(bestLag / 2)
   const half = scores[near + 1] > scores[near] ? near + 1 : near
-  if (half >= minLag && scores[half] >= OCTAVE_RATIO * bestScore) {
-    bestLag = half
-    bestScore = scores[half]
+  if (half >= minLag) {
+    const ratio = scores[half] / bestScore
+    const distanceFromPrior = (lag: number) => Math.abs(Math.log((60 * fps) / lag / PRIOR_BPM))
+    const nearerPrior = distanceFromPrior(half) < distanceFromPrior(bestLag)
+    if (ratio >= OCTAVE_RATIO || (ratio >= AMBIGUOUS_RATIO && nearerPrior)) {
+      bestLag = half
+      bestScore = scores[half]
+    }
   }
 
   // One hop is ~3 BPM of resolution up here, enough to drift a grid by seconds
