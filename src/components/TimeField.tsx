@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { flash } from '../lib/store'
 
 /** m:ss.mmm, always three fractional digits so a typed value round-trips exactly. */
@@ -25,6 +25,50 @@ export function parsePrecise(input: string): number | null {
     return Number(s) + (frac ? Number(frac.padEnd(3, '0')) / 1000 : 0)
   }
   return null
+}
+
+/**
+ * A lyric line's time in plain seconds, edited as a draft and committed on blur or Enter.
+ * Committing per keystroke reformatted the field ("1" became "1.00") and re-sorted the
+ * list under the cursor, so "12.5" could never be typed. Negative is untimed: blank.
+ */
+export function SecondsInput({ value, onCommit }: { value: number; onCommit: (next: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const cancelled = useRef(false)
+  const shown = value < 0 ? '' : value.toFixed(2)
+
+  function commit(raw: string) {
+    setDraft(null)
+    if (cancelled.current) {
+      cancelled.current = false
+      return
+    }
+    if (!raw.trim()) return
+    const next = Number(raw)
+    if (!Number.isFinite(next) || next < 0) return flash(`Could not read "${raw}" as seconds`)
+    if (next !== value) onCommit(next)
+  }
+
+  return (
+    <input
+      className="mono"
+      inputMode="decimal"
+      value={draft ?? shown}
+      placeholder="--"
+      onFocus={() => setDraft(shown)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={(e) => commit(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') {
+          // Reverts the field only; the app-wide Escape would otherwise close the modal too.
+          e.preventDefault()
+          cancelled.current = true
+          e.currentTarget.blur()
+        }
+      }}
+    />
+  )
 }
 
 interface TimeFieldProps {

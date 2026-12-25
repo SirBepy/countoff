@@ -41,8 +41,14 @@ export function parseLrc(lrc: string): LyricLine[] {
       lines.push({ id: uid(), time, text, srcTime: time })
     }
   }
-  return lines.sort((a, b) => a.time - b.time)
+  return lines.sort(byLyricTime)
 }
+
+/** Timed lines by time, then untimed ones in the order they were pasted: a line given a
+ *  time leaves the untimed run instead of jumping above it, and tap-to-sync's "next" line
+ *  stays the first untimed one on screen. Array sort is stable, so paste order holds. */
+export const byLyricTime = (a: LyricLine, b: LyricLine) =>
+  Number(a.time < 0) - Number(b.time < 0) || (a.time < 0 ? 0 : a.time - b.time)
 
 /** Splits pasted plain lyrics into untimed lines for tap-to-sync. */
 export function parsePlain(text: string): LyricLine[] {
@@ -60,7 +66,7 @@ export function addLyricAt(time: number): string | null {
   const segment = segmentAt(project.segments, time)
   const id = uid()
   const line: LyricLine = { id, time, text: '' }
-  updateSegment(segment.id, { lyrics: [...segment.lyrics, line].sort((a, b) => a.time - b.time) })
+  updateSegment(segment.id, { lyrics: [...segment.lyrics, line].sort(byLyricTime) })
   return id
 }
 
@@ -76,7 +82,38 @@ export function lyricAt(lines: LyricLine[], time: number): LyricLine | null {
   return current
 }
 
-/** The lyric lines whose timestamps fall inside a beat window, for one sheet row. */
+/** The lyric lines whose timestamps fall inside a beat window, for one sheet row. An
+ *  untimed line (-1) belongs to no row, even one whose window starts before zero. */
 export function lyricsBetween(lines: LyricLine[], from: number, to: number): LyricLine[] {
-  return lines.filter((l) => l.time >= from && l.time < to)
+  return lines.filter((l) => l.time >= 0 && l.time >= from && l.time < to)
 }
+
+/** A paste adds to the song's lines rather than replacing them, so a second paste never
+ *  silently wipes the first. A timed line already there with the same text and time is
+ *  not doubled, so pasting the same LRC twice is harmless; untimed lines are always kept,
+ *  since a chorus legitimately repeats. */
+export function appendLyrics(existing: LyricLine[], incoming: LyricLine[]): LyricLine[] {
+  const fresh = incoming.filter(
+    (l) => l.time < 0 || !existing.some((e) => e.text === l.text && Math.abs(e.time - l.time) < 0.01),
+  )
+  return [...existing, ...fresh]
+}
+
+/** Two lines closer than this are the same moment: a double tap, not two lyrics. */
+const SAME_MOMENT = 0.05
+
+/** A new hand-placed line at `time`, or null when a line already sits on that moment. */
+export function addLineAt(lines: LyricLine[], time: number, text = 'New line'): LyricLine[] | null {
+  if (lines.some((l) => l.time >= 0 && Math.abs(l.time - time) < SAME_MOMENT)) return null
+  return [...lines, { id: uid(), time, text }]
+}
+
+/** Tap-to-sync: gives the first untimed line, in pasted order, the time `time`. Null when
+ *  every line already has a time. */
+export function timeNextLine(lines: LyricLine[], time: number): LyricLine[] | null {
+  const index = lines.findIndex((l) => l.time < 0)
+  if (index < 0) return null
+  return lines.map((l, i) => (i === index ? { ...l, time } : l))
+}
+
+export const untimedCount = (lines: LyricLine[]) => lines.filter((l) => l.time < 0).length

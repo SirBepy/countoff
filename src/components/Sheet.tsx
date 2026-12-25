@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useAudio } from '../lib/audio'
 import { sheetBlocks, type SheetBlock } from '../lib/cast'
-import { rowCount, segmentEnd, timeToBeat } from '../lib/grid'
+import { plural, rowCount, segmentEnd, timeToBeat } from '../lib/grid'
+import { untimedCount } from '../lib/lrc'
 import { useStore } from '../lib/store'
 import { type Project } from '../lib/types'
 import SegmentHeader from './SegmentHeader'
@@ -46,6 +47,7 @@ export default function Sheet({
   const { time } = useAudio()
   const selection = useStore((s) => s.selection)
   const viewAs = useStore((s) => s.viewAs)
+  const readOnly = useStore((s) => s.readOnly)
 
   // Playback re-renders this tree every animation frame, so the lens and the lanes are
   // cached against the blocks themselves rather than recomputed per tick.
@@ -80,6 +82,14 @@ export default function Sheet({
               removable={i > 0}
               first={i === 0}
             />
+            {!readOnly && untimedCount(seg.lyrics) > 0 && (
+              <p className="hint untimed-lyrics">
+                {plural(untimedCount(seg.lyrics), 'lyric line')} not timed yet, so not on the sheet.{' '}
+                <button className="ghost sm" onClick={() => onEditLyrics(seg.id)}>
+                  Time them
+                </button>
+              </p>
+            )}
             {Array.from({ length: rows }, (_, r) => (
               <SheetRow
                 key={r}

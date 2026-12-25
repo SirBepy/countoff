@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { audio } from '../lib/audio'
 import { computeFit, type CalPoint } from '../lib/fit'
 import { plural, segmentEnd } from '../lib/grid'
-import { parseLrc, parsePlain, shiftLyrics } from '../lib/lrc'
-import { flash, uid, updateSegment } from '../lib/store'
+import { addLineAt, appendLyrics, byLyricTime, parseLrc, parsePlain, shiftLyrics, timeNextLine, untimedCount } from '../lib/lrc'
+import { flash, updateSegment } from '../lib/store'
 import type { LyricLine, Project, Segment } from '../lib/types'
+import { SecondsInput } from './TimeField'
 
 /**
  * One song's lyric intake: paste, per-line timing, and a two-tap fit - the same
@@ -18,29 +19,38 @@ function SongLyricsEditor({ project, segment }: { project: Project; segment: Seg
   const [calB, setCalB] = useState<CalPoint | null>(null)
 
   const setLyrics = (lyrics: LyricLine[]) =>
-    updateSegment(segment.id, { lyrics: [...lyrics].sort((a, b) => a.time - b.time), noLyrics: false })
+    updateSegment(segment.id, { lyrics: [...lyrics].sort(byLyricTime), noLyrics: false })
 
   function importPaste() {
     const lines = pasted.includes('[') ? shiftLyrics(parseLrc(pasted), segment.start) : parsePlain(pasted)
     if (!lines.length) return flash('Nothing to import')
-    setLyrics(lines)
+    const merged = appendLyrics(segment.lyrics, lines)
+    setLyrics(merged)
     setPasted('')
-    const timed = lines.filter((l) => l.time >= 0).length
-    const untimed = lines.length - timed
-    flash(untimed ? `${timed} timed, ${untimed} still need timing` : `${timed} timed lines`)
+    const untimed = untimedCount(merged)
+    flash(`${plural(merged.length - segment.lyrics.length, 'line')} added${untimed ? `, ${untimed} still need timing` : ''}`)
   }
 
-  function updateLine(index: number, patch: Partial<LyricLine>, coalesceKey?: string) {
+  function updateLine(id: string, patch: Partial<LyricLine>, coalesceKey?: string) {
     updateSegment(
       segment.id,
-      { lyrics: [...segment.lyrics.map((l, i) => (i === index ? { ...l, ...patch } : l))].sort((a, b) => a.time - b.time) },
+      { lyrics: [...segment.lyrics.map((l) => (l.id === id ? { ...l, ...patch } : l))].sort(byLyricTime) },
       coalesceKey,
     )
   }
 
   function addLine() {
-    setLyrics([...segment.lyrics, { id: uid(), time: audio.el.currentTime, text: 'New line' }])
+    const next = addLineAt(segment.lyrics, audio.el.currentTime)
+    if (!next) return flash('There is already a line at this moment')
+    setLyrics(next)
   }
+
+  function timeNext() {
+    const next = timeNextLine(segment.lyrics, audio.el.currentTime)
+    if (next) setLyrics(next)
+  }
+
+  const untimed = untimedCount(segment.lyrics)
 
   /** First tap of a pair fills point A, second fills B (even the same line - that's
    * a real mistake worth catching), a third tap starts the next pair. */
@@ -60,7 +70,7 @@ function SongLyricsEditor({ project, segment }: { project: Project; segment: Seg
   function applyFit(fit: { offset: number; scale: number }) {
     const lyrics = segment.lyrics.map((l) => (l.srcTime === undefined ? l : { ...l, time: l.srcTime * fit.scale + fit.offset }))
     const moved = lyrics.filter((l, i) => l.srcTime !== undefined && Math.abs(l.time - segment.lyrics[i].time) > 0.0005).length
-    updateSegment(segment.id, { lyrics: [...lyrics].sort((a, b) => a.time - b.time), fit })
+    updateSegment(segment.id, { lyrics: [...lyrics].sort(byLyricTime), fit })
     setCalA(null)
     setCalB(null)
     flash(`Fit applied - ${moved} line${moved === 1 ? '' : 's'} moved.`)
@@ -93,18 +103,23 @@ function SongLyricsEditor({ project, segment }: { project: Project; segment: Seg
         </button>
       </div>
 
+      {untimed > 0 && (
+        <div className="row untimed-sync">
+          <span className="muted" style={{ flex: 1 }}>
+            {plural(untimed, 'line')} {untimed === 1 ? 'has' : 'have'} no time yet and will not show on the sheet. Play the
+            song and tap Time next line as each one starts.
+          </span>
+          <button className="primary" onClick={timeNext}>
+            <i className="ph ph-timer i" /> Time next line
+          </button>
+        </div>
+      )}
+
       {segment.lyrics.map((line, i) => (
         <div key={line.id} className="lyric-edit">
-          <input
-            className="mono"
-            type="number"
-            step="0.05"
-            value={line.time < 0 ? '' : line.time.toFixed(2)}
-            placeholder="--"
-            onChange={(e) => updateLine(i, { time: Number(e.target.value) })}
-          />
-          <input value={line.text} onChange={(e) => updateLine(i, { text: e.target.value }, `setup-lyric-text-${line.id}`)} />
-          <button className="ghost icon" title="Set to playhead" onClick={() => updateLine(i, { time: audio.el.currentTime })}>
+          <SecondsInput value={line.time} onCommit={(time) => updateLine(line.id, { time })} />
+          <input value={line.text} onChange={(e) => updateLine(line.id, { text: e.target.value }, `setup-lyric-text-${line.id}`)} />
+          <button className="ghost icon" title="Set to playhead" onClick={() => updateLine(line.id, { time: audio.el.currentTime })}>
             <i className="ph ph-crosshair" />
           </button>
           <button className="ghost icon" title="Delete line" onClick={() => setLyrics(segment.lyrics.filter((_, j) => j !== i))}>

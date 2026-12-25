@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { audio } from '../lib/audio'
 import { computeFit, type CalPoint } from '../lib/fit'
 import { formatTime, plural, segmentEnd } from '../lib/grid'
-import { parseLrc, parsePlain, searchLyrics, shiftLyrics, type LrcResult } from '../lib/lrc'
-import { flash, uid, updateSegment } from '../lib/store'
+import { addLineAt, appendLyrics, byLyricTime, parseLrc, parsePlain, searchLyrics, shiftLyrics, timeNextLine, untimedCount, type LrcResult } from '../lib/lrc'
+import { flash, updateSegment } from '../lib/store'
 import type { LyricLine, Project, Segment } from '../lib/types'
+import { SecondsInput } from './TimeField'
 
 interface Props {
   project: Project
@@ -22,7 +23,7 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
   const [calB, setCalB] = useState<CalPoint | null>(null)
 
   const setLyrics = (lyrics: LyricLine[], coalesceKey?: string) =>
-    updateSegment(segment.id, { lyrics: [...lyrics].sort((a, b) => a.time - b.time) }, coalesceKey)
+    updateSegment(segment.id, { lyrics: [...lyrics].sort(byLyricTime) }, coalesceKey)
 
   async function search() {
     setBusy(true)
@@ -43,7 +44,7 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
       flash(`${describeCounts(lines)}. Calibrate two lines to line them up exactly.`)
     } else if (row.plainLyrics) {
       setLyrics(parsePlain(row.plainLyrics))
-      flash('Plain lyrics only. Use "Set to playhead" on each line to time them.')
+      flash('Plain lyrics only. Play the song and tap "Time next line" as each one starts.')
     }
     setTab('edit')
   }
@@ -54,8 +55,17 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
   }
 
   function addLine() {
-    setLyrics([...segment.lyrics, { id: uid(), time: audio.el.currentTime, text: 'New line' }])
+    const next = addLineAt(segment.lyrics, audio.el.currentTime)
+    if (!next) return flash('There is already a line at this moment')
+    setLyrics(next)
   }
+
+  function timeNext() {
+    const next = timeNextLine(segment.lyrics, audio.el.currentTime)
+    if (next) setLyrics(next)
+  }
+
+  const untimed = untimedCount(segment.lyrics)
 
   /** Reports the timed/untimed split after a paste or import, since a silent partial import is the actual defect. */
   function describeCounts(lines: LyricLine[]) {
@@ -64,9 +74,9 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
     return untimed ? `${timed} timed, ${untimed} still need timing` : `${timed} timed lines`
   }
 
-  function updateLine(index: number, patch: Partial<LyricLine>, coalesceKey?: string) {
+  function updateLine(id: string, patch: Partial<LyricLine>, coalesceKey?: string) {
     setLyrics(
-      segment.lyrics.map((l, i) => (i === index ? { ...l, ...patch } : l)),
+      segment.lyrics.map((l) => (l.id === id ? { ...l, ...patch } : l)),
       coalesceKey,
     )
   }
@@ -90,7 +100,7 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
   function applyFit(fit: { offset: number; scale: number }) {
     const lyrics = segment.lyrics.map((l) => (l.srcTime === undefined ? l : { ...l, time: l.srcTime * fit.scale + fit.offset }))
     const moved = lyrics.filter((l, i) => l.srcTime !== undefined && Math.abs(l.time - segment.lyrics[i].time) > 0.0005).length
-    updateSegment(segment.id, { lyrics: [...lyrics].sort((a, b) => a.time - b.time), fit })
+    updateSegment(segment.id, { lyrics: [...lyrics].sort(byLyricTime), fit })
     setCalA(null)
     setCalB(null)
     flash(`Fit applied - ${moved} line${moved === 1 ? '' : 's'} moved.`)
@@ -167,9 +177,12 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
                 onClick={() => {
                   const lines = pasted.includes('[') ? shiftLyrics(parseLrc(pasted), segment.start) : parsePlain(pasted)
                   if (!lines.length) return flash('Nothing to import')
-                  setLyrics(lines)
+                  // A paste joins the lines already there: a second paste must never silently wipe the first.
+                  const merged = appendLyrics(segment.lyrics, lines)
+                  setLyrics(merged)
+                  setPasted('')
                   setTab('edit')
-                  flash(describeCounts(lines))
+                  flash(describeCounts(merged))
                 }}
               >
                 Import {plural(pasted.split('\n').filter((l) => l.trim()).length, 'line')}
@@ -191,21 +204,25 @@ export default function LyricsModal({ project, segment, onClose }: Props) {
                   <i className="ph ph-plus i" /> Add at playhead
                 </button>
               </div>
+              {untimed > 0 && (
+                <div className="row untimed-sync">
+                  <span className="muted" style={{ flex: 1 }}>
+                    {plural(untimed, 'line')} {untimed === 1 ? 'has' : 'have'} no time yet and will not show on the sheet.
+                    Play the song and tap Time next line as each one starts.
+                  </span>
+                  <button className="primary" onClick={timeNext}>
+                    <i className="ph ph-timer i" /> Time next line
+                  </button>
+                </div>
+              )}
               {segment.lyrics.map((line, i) => (
-                <div key={i} className="lyric-edit">
-                  <input
-                    className="mono"
-                    type="number"
-                    step="0.05"
-                    value={line.time < 0 ? '' : line.time.toFixed(2)}
-                    placeholder="--"
-                    onChange={(e) => updateLine(i, { time: Number(e.target.value) })}
-                  />
+                <div key={line.id} className="lyric-edit">
+                  <SecondsInput value={line.time} onCommit={(time) => updateLine(line.id, { time })} />
                   <input
                     value={line.text}
-                    onChange={(e) => updateLine(i, { text: e.target.value }, `lyric-text-${line.id}`)}
+                    onChange={(e) => updateLine(line.id, { text: e.target.value }, `lyric-text-${line.id}`)}
                   />
-                  <button className="ghost icon" title="Set to playhead" onClick={() => updateLine(i, { time: audio.el.currentTime })}>
+                  <button className="ghost icon" title="Set to playhead" onClick={() => updateLine(line.id, { time: audio.el.currentTime })}>
                     <i className="ph ph-crosshair" />
                   </button>
                   <button
