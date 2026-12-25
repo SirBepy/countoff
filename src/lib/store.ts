@@ -349,8 +349,6 @@ export const updateMarker = (id: string, patch: Partial<Marker>, coalesceKey?: s
 
 export const removeMarker = (id: string) => withProject((p) => ({ ...p, markers: p.markers.filter((m) => m.id !== id) }))
 
-export const addBlocks = (blocks: Block[]) => withProject((p) => ({ ...p, blocks: [...p.blocks, ...blocks] }))
-
 export const updateBlock = (id: string, patch: Partial<Block>, coalesceKey?: string) =>
   withProject((p) => ({ ...p, blocks: p.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) }), coalesceKey)
 
@@ -429,8 +427,8 @@ export function clearRange(segmentId: string, startBeat: number, beats: number, 
 }
 
 /**
- * clearRange and addBlocks as ONE history entry. A fill that cleared and then added in two
- * calls left an undo step showing the row empty, a state the user never saw.
+ * Clears the range and adds the new blocks as ONE history entry. Doing it in two calls
+ * leaves an undo step showing the row empty, a state the user never saw.
  */
 export function replaceRange(
   segmentId: string,

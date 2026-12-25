@@ -1,6 +1,6 @@
-/* Direct unit test for the QA defect "undo walks through phantom states". A fill or an
- * alternate used to push two history entries (clearRange, then addBlocks), and clearRange
- * pushed one even when it cleared nothing. One user action must be exactly one undo step.
+/* Direct unit test for the QA defect "undo walks through phantom states": a fill or an
+ * alternate is one history entry, never a clear and then an add, and clearRange pushes
+ * none when it clears nothing. One user action must be exactly one undo step.
  * Imports the real store and arrange modules, not copies.
  * The store imports its siblings without extensions, which node's own resolver rejects, so
  * the two modules are bundled with the esbuild that ships with vite and imported from there.
