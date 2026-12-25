@@ -1,5 +1,6 @@
 /* Direct unit test that tempo detection reads 60-170 BPM songs on the right octave (a
- * plain slow beat is not doubled, a faint backbeat is not halved), and that import and the Beats step agree on the
+ * plain slow beat is not doubled, a faint backbeat up to about 160 BPM is not halved;
+ * above 115 times root 2 the backbeat's half tempo is nearer the prior and wins), and that import and the Beats step agree on the
  * same song. Synthesised click tracks (an accented downbeat, plus a quieter off-beat
  * tick on the second variant, the way a hi-hat sits between kicks) go through the real
  * detectSongTempo, over the window an import measures and over the window the Beats step

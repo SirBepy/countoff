@@ -114,7 +114,8 @@ export function detectTempo(buffer: AudioBuffer, from = 0, to = Infinity, origin
   // Half a whole-frame lag falls between frames, so take the stronger of its neighbours.
   const near = Math.floor(bestLag / 2)
   const half = scores[near + 1] > scores[near] ? near + 1 : near
-  if (half >= minLag) {
+  // A best score at or under zero means no pulse at all, where the ratio would invert.
+  if (half >= minLag && bestScore > 0) {
     const ratio = scores[half] / bestScore
     const distanceFromPrior = (lag: number) => Math.abs(Math.log((60 * fps) / lag / PRIOR_BPM))
     const nearerPrior = distanceFromPrior(half) < distanceFromPrior(bestLag)
